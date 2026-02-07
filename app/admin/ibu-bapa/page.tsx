@@ -8,9 +8,12 @@ import { db } from "@/lib/firebase";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, createUserWithEmailAndPassword, signOut } from "firebase/auth";
 
+import { useAuth } from "@/contexts/AuthContext";
+import { useAdminData } from "@/contexts/AdminDataContext";
+
 export default function PengurusanIbuBapaPage() {
-    const [senaraiIbuBapa, setSenaraiIbuBapa] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { senaraiIbuBapa, syncing } = useAdminData();
+    const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const [showAddModal, setShowAddModal] = useState(false);
@@ -24,26 +27,7 @@ export default function PengurusanIbuBapaPage() {
         status: "aktif"
     });
 
-    const fetchIbuBapa = async () => {
-        setLoading(true);
-        try {
-            const q = query(collection(db, "users"), where("role", "==", "ibu-bapa"));
-            const querySnapshot = await getDocs(q);
-            const data = querySnapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-            setSenaraiIbuBapa(data);
-        } catch (error) {
-            console.error("Error fetching ibu bapa:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchIbuBapa();
-    }, []);
+    // Data Ibu Bapa sekarang diambil secara otomatis dari AdminDataContext
 
     const handleAddUser = async () => {
         if (!formData.nama || !formData.email || !formData.kataSandi) {
@@ -98,7 +82,6 @@ export default function PengurusanIbuBapaPage() {
 
             setFormData({ nama: "", email: "", telefon: "", kataSandi: "", status: "aktif" });
             setShowAddModal(false);
-            fetchIbuBapa();
             alert("Akaun Ibu Bapa berjaya didaftarkan!");
         } catch (error: any) {
             console.error("Error saving user:", error);
@@ -120,13 +103,40 @@ export default function PengurusanIbuBapaPage() {
             return;
         }
 
+        setSaving(true);
         try {
+            // 1. Hapus dari Firebase Authentication via API Route
+            const response = await fetch('/api/admin/delete-user', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uid: id }),
+            });
+
+            if (!response.ok) {
+                let errorMsg = "API ralat";
+                try {
+                    const errorData = await response.json();
+                    errorMsg = errorData.error || errorMsg;
+                } catch (e) {
+                    errorMsg = `Ralat server (${response.status}). Sila pastikan .env dikonfigurasi dengan betul.`;
+                }
+                console.warn("Auth deletion failed:", errorMsg);
+                if (!errorMsg.includes("user-not-found")) {
+                    if (!window.confirm(`Gagal membersihkan akaun pendaftaran (${errorMsg}). Teruskan menghapus data pangkalan data saja?`)) {
+                        setSaving(false);
+                        return;
+                    }
+                }
+            }
+
+            // 2. Hapus dari Firestore
             await deleteDoc(doc(db, "users", id));
-            fetchIbuBapa();
-            alert("Akaun berjaya dihapus.");
-        } catch (error) {
+            alert("Akaun berjaya dihapus sepenuhnya.");
+        } catch (error: any) {
             console.error("Error deleting user:", error);
-            alert("Gagal menghapus akaun.");
+            alert("Gagal menghapus akaun: " + error.message);
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -147,7 +157,6 @@ export default function PengurusanIbuBapaPage() {
 
             setShowEditModal(false);
             setSelectedUser(null);
-            fetchIbuBapa();
             alert("Data berjaya dikemas kini!");
         } catch (error) {
             console.error("Error updating user:", error);
@@ -175,229 +184,247 @@ export default function PengurusanIbuBapaPage() {
     );
 
     return (
-        <div>
-            <Header
-                title="Pengurusan Ibu Bapa"
-                showBack
-                rightAction={
-                    <Button size="sm" onClick={() => setShowAddModal(true)}>
-                        ➕ Tambah
-                    </Button>
-                }
-            />
-
-            <div className="px-4 py-4">
-                {/* Search */}
-                <Input
-                    placeholder="🔍 Cari nama atau email..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="mb-4"
-                />
-
-                {loading ? (
-                    <div className="py-20 text-center">
-                        <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-                        <p className="text-slate-500">Memuatkan senarai akaun...</p>
+        <div className="min-h-screen">
+            {/* Header / Breadcrumbs */}
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-4 md:px-8 md:py-6">
+                <div className="flex flex-col gap-4 max-w-7xl mx-auto">
+                    <div className="lg:hidden flex items-center gap-2">
+                        <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center">
+                            <span className="material-symbols-outlined text-white text-sm">menu_book</span>
+                        </div>
+                        <span className="font-bold text-slate-800 dark:text-white">Tasmik Pro</span>
                     </div>
-                ) : (
-                    <>
-                        {/* Stats */}
-                        <div className="grid grid-cols-2 gap-3 mb-4">
-                            <Card className="text-center py-3 bg-blue-50 border-blue-200">
-                                <div className="text-2xl font-bold text-blue-600">
-                                    {senaraiIbuBapa.filter(u => u.status !== "tidak aktif").length}
-                                </div>
-                                <div className="text-xs text-slate-600">Akaun Aktif</div>
-                            </Card>
-                            <Card className="text-center py-3 bg-slate-50 border-slate-200">
-                                <div className="text-2xl font-bold text-slate-600">
-                                    {senaraiIbuBapa.filter(u => u.status === "tidak aktif").length}
-                                </div>
-                                <div className="text-xs text-slate-600">Tidak Aktif</div>
-                            </Card>
-                        </div>
-
-                        {/* List */}
-                        <div className="space-y-3">
-                            {filteredList.map((user) => (
-                                <Card key={user.id} interactive>
-                                    <div className="flex items-start justify-between">
-                                        <div className="flex items-start gap-3">
-                                            <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                                <span className="text-xl">👪</span>
-                                            </div>
-                                            <div>
-                                                <div className="font-semibold text-slate-800">{user.nama || 'Nama Tidak Set'}</div>
-                                                <div className="text-sm text-slate-500">{user.email}</div>
-                                                <div className="text-sm text-slate-500">📱 {user.telefon || 'Tiada No. Tel'}</div>
-                                                <div className="flex items-center gap-2 mt-2">
-                                                    <Badge variant={user.status !== "tidak aktif" ? "success" : "default"} size="sm">
-                                                        {user.status !== "tidak aktif" ? "✓ Aktif" : "Tidak Aktif"}
-                                                    </Badge>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="flex flex-col gap-2">
-                                            <button
-                                                onClick={() => openEditModal(user)}
-                                                className="p-2 text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"
-                                                title="Edit Akaun"
-                                            >
-                                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                                </svg>
-                                            </button>
-                                            <button
-                                                onClick={() => handleDeleteUser(user.id, user.nama)}
-                                                className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition-colors"
-                                                title="Padam Akaun"
-                                            >
-                                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                </svg>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </Card>
-                            ))}
-                        </div>
-
-                        {filteredList.length === 0 && (
-                            <div className="text-center py-12 text-slate-500">
-                                <span className="text-4xl block mb-2">🔍</span>
-                                <p>Tiada akaun dijumpai</p>
-                            </div>
-                        )}
-                    </>
-                )}
-            </div>
-
-            {/* Add Modal */}
-            {showAddModal && (
-                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl w-full max-w-md p-6 animate-in fade-in duration-300">
-                        <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-xl font-bold text-slate-800">Tambah Akaun Ibu Bapa</h2>
-                            <button onClick={() => setShowAddModal(false)} className="p-2 text-slate-400 hover:text-slate-600 transition-colors">
-                                ✕
-                            </button>
-                        </div>
-
-                        <div className="space-y-4">
-                            <Input
-                                label="Nama Penuh Penjaga"
-                                placeholder="Nama..."
-                                value={formData.nama}
-                                onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                            />
-                            <Input
-                                label="E-mel (Username Login)"
-                                type="email"
-                                placeholder="contoh@email.com"
-                                value={formData.email}
-                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            />
-                            <Input
-                                label="No. Telefon"
-                                type="tel"
-                                placeholder="012-3456789"
-                                value={formData.telefon}
-                                onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
-                            />
-                            <Input
-                                label="Kata Laluan"
-                                type="password"
-                                placeholder="Min. 6 aksara"
-                                value={formData.kataSandi}
-                                onChange={(e) => setFormData({ ...formData, kataSandi: e.target.value })}
-                            />
-
-                            <div className="flex gap-3 pt-6">
-                                <Button
-                                    variant="secondary"
-                                    className="flex-1 rounded-2xl"
-                                    onClick={() => setShowAddModal(false)}
-                                    disabled={saving}
-                                >
-                                    Batal
-                                </Button>
-                                <Button
-                                    className="flex-1 rounded-2xl bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/20"
-                                    onClick={handleAddUser}
-                                    disabled={saving}
-                                >
-                                    {saving ? "Menyimpan..." : "Simpan"}
-                                </Button>
-                            </div>
-                        </div>
+                    <div className="flex flex-row items-center justify-between gap-4">
+                        <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight line-clamp-1">Pengurusan Ibu Bapa</h1>
+                        <button
+                            onClick={() => setShowAddModal(true)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 md:px-5 md:py-2.5 rounded-xl font-semibold flex items-center shadow-lg shadow-emerald-600/20 transition-all text-sm whitespace-nowrap"
+                        >
+                            <span className="material-symbols-outlined mr-2 text-lg md:text-xl">person_add</span>
+                            Tambah
+                        </button>
                     </div>
                 </div>
-            )}
+            </header>
 
-            {/* Edit Modal */}
-            {showEditModal && (
-                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl w-full max-w-md p-6 animate-in fade-in zoom-in duration-300">
-                        <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-xl font-bold text-slate-800">Edit Data Akaun</h2>
-                            <button onClick={() => setShowEditModal(false)} className="p-2 text-slate-400 hover:text-slate-600 transition-colors">
-                                ✕
-                            </button>
+            <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto animate-fade-in">
+                {/* Search & Filter Section */}
+                <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap gap-4 items-center">
+                    <div className="flex-1 min-w-[300px] relative">
+                        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</span>
+                        <input
+                            type="text"
+                            placeholder="Cari nama atau e-mel..."
+                            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <select className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500 py-2.5 px-4 min-w-[140px] appearance-none cursor-pointer">
+                            <option value="">Status</option>
+                            <option>Aktif</option>
+                            <option>Tidak Aktif</option>
+                        </select>
+                    </div>
+                </div>
+
+                {syncing && (
+                    <div className="fixed top-20 right-8 z-50 flex items-center gap-3 bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm px-4 py-2 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 animate-in fade-in slide-in-from-right-4 duration-300">
+                        <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+                        <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Mengemas kini...</span>
+                    </div>
+                )}
+
+                {!loading && senaraiIbuBapa.length === 0 && (
+                    <div className="hidden">Memastikan shell dimount segera</div>
+                )}
+                <>
+                    {/* Table Section */}
+                    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden transition-all duration-200">
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse">
+                                <thead>
+                                    <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
+                                        <th className="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">Maklumat Penjaga</th>
+                                        <th className="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">No. Telefon</th>
+                                        <th className="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">Status</th>
+                                        <th className="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">Tindakan</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                    {filteredList.map((user) => (
+                                        <tr key={user.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors group">
+                                            <td className="px-6 py-4">
+                                                <div className="flex items-center space-x-3">
+                                                    <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 font-bold uppercase">
+                                                        {user.nama?.substring(0, 2) || "IB"}
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-semibold text-slate-800 dark:text-white leading-none">{user.nama || "Tanpa Nama"}</p>
+                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium tracking-tight">{user.email}</p>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-4 text-center">
+                                                <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                                                    {user.telefon || "Tiada No. Tel"}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4 text-center">
+                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${user.status !== "tidak aktif"
+                                                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
+                                                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                                                    }`}>
+                                                    {user.status !== "tidak aktif" ? "Aktif" : "Tidak Aktif"}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4 text-center">
+                                                <div className="flex items-center justify-center space-x-1">
+                                                    <button
+                                                        onClick={() => openEditModal(user)}
+                                                        className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-all"
+                                                        title="Kemaskini"
+                                                    >
+                                                        <span className="material-symbols-outlined text-xl">edit_square</span>
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDeleteUser(user.id, user.nama)}
+                                                        className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-all"
+                                                        title="Hapus"
+                                                    >
+                                                        <span className="material-symbols-outlined text-xl">delete</span>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+
+                                    {filteredList.length === 0 && (
+                                        <tr>
+                                            <td colSpan={4} className="px-6 py-12 text-center text-slate-500">
+                                                <span className="material-symbols-outlined text-4xl block mb-2 opacity-20">search_off</span>
+                                                <p className="font-medium">Tiada akaun dijumpai</p>
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
                         </div>
 
-                        <div className="space-y-4">
-                            <Input
-                                label="Nama Penuh"
-                                placeholder="Nama..."
-                                value={formData.nama}
-                                onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                            />
-                            <Input
-                                label="E-mel (Tidak boleh diubah)"
-                                type="email"
-                                value={formData.email}
-                                disabled
-                                className="bg-slate-50 text-slate-500"
-                            />
-                            <Input
-                                label="No. Telefon"
-                                type="tel"
-                                placeholder="012-3456789"
-                                value={formData.telefon}
-                                onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
-                            />
+                        {/* Pagination Footer */}
+                        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/30 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                            <p className="text-sm text-slate-500 dark:text-slate-400">
+                                Menunjukkan <span className="font-bold text-slate-900 dark:text-white">1</span> hingga <span className="font-bold text-slate-900 dark:text-white">{filteredList.length}</span> daripada <span className="font-bold text-slate-900 dark:text-white">{senaraiIbuBapa.length}</span> akaun
+                            </p>
+                            <div className="flex items-center space-x-2">
+                                <button className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-50 transition-all" disabled>
+                                    <span className="material-symbols-outlined text-sm">chevron_left</span>
+                                </button>
+                                <button className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-bold shadow-md shadow-emerald-500/20">1</button>
+                                <button className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-white dark:hover:bg-slate-800 transition-all">
+                                    <span className="material-symbols-outlined text-sm">chevron_right</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </>
+            </div>
 
+            {/* Add/Edit Modal */}
+            {(showAddModal || showEditModal) && (
+                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 overflow-y-auto">
+                    <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => { setShowAddModal(false); setShowEditModal(false); }}></div>
+                    <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl relative z-10 overflow-hidden animate-in zoom-in duration-200">
+                        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                            <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                                {showAddModal ? "Tambah Ibu Bapa Baru" : "Edit Maklumat Ibu Bapa"}
+                            </h3>
+                            <button className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors" onClick={() => { setShowAddModal(false); setShowEditModal(false); }}>
+                                <span className="material-symbols-outlined text-slate-500">close</span>
+                            </button>
+                        </div>
+                        <form onSubmit={(e) => { e.preventDefault(); showAddModal ? handleAddUser() : handleEditUser(); }} className="p-6 space-y-5">
                             <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
-                                <select
-                                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800"
-                                    value={formData.status}
-                                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                                >
-                                    <option value="aktif">Aktif</option>
-                                    <option value="tidak aktif">Tidak Aktif</option>
-                                </select>
+                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Nama Penuh Penjaga</label>
+                                <input
+                                    className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                    placeholder="Masukkan nama penuh"
+                                    type="text"
+                                    value={formData.nama}
+                                    onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">E-mel (Username Login)</label>
+                                <input
+                                    className={`w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all ${showEditModal ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                    placeholder="contoh@email.com"
+                                    type="email"
+                                    value={formData.email}
+                                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                    disabled={showEditModal}
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">No. Telefon</label>
+                                <input
+                                    className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                    placeholder="012-3456789"
+                                    type="tel"
+                                    value={formData.telefon}
+                                    onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
+                                />
                             </div>
 
-                            <div className="flex gap-3 pt-6">
-                                <Button
-                                    variant="secondary"
-                                    className="flex-1 rounded-2xl"
-                                    onClick={() => setShowEditModal(false)}
+                            {showAddModal && (
+                                <div>
+                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Kata Laluan</label>
+                                    <input
+                                        className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                        placeholder="Min. 6 aksara"
+                                        type="password"
+                                        value={formData.kataSandi}
+                                        onChange={(e) => setFormData({ ...formData, kataSandi: e.target.value })}
+                                        required
+                                    />
+                                </div>
+                            )}
+
+                            {showEditModal && (
+                                <div>
+                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Status Akaun</label>
+                                    <select
+                                        className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                        value={formData.status}
+                                        onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                                    >
+                                        <option value="aktif">Aktif</option>
+                                        <option value="tidak aktif">Tidak Aktif</option>
+                                    </select>
+                                </div>
+                            )}
+
+                            <div className="px-6 py-5 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-end space-x-3 -mx-6 -mb-6 mt-6">
+                                <button
+                                    type="button"
+                                    className="px-6 py-2.5 rounded-xl font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                                    onClick={() => { setShowAddModal(false); setShowEditModal(false); }}
                                     disabled={saving}
                                 >
                                     Batal
-                                </Button>
-                                <Button
-                                    className="flex-1 rounded-2xl bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/20"
-                                    onClick={handleEditUser}
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-semibold shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
                                     disabled={saving}
                                 >
-                                    {saving ? "Mengemas kini..." : "Simpan Perubahan"}
-                                </Button>
+                                    {saving ? "Menyimpan..." : (showAddModal ? "Daftar Akaun" : "Simpan Perubahan")}
+                                </button>
                             </div>
-                        </div>
+                        </form>
                     </div>
                 </div>
             )}

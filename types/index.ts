@@ -44,6 +44,7 @@ export interface Pelajar {
     progresKhatam: number; // 0-100 percentage
     juzukSemasa: number;
     juzukSelesai?: number; // Alias
+    lastTasmik?: Date | any; // Last tasmik timestamp
     status?: string; // aktif / tidak-aktif
     createdAt: Date;
 }
@@ -56,7 +57,8 @@ export interface Kelas {
     pusatTahfizId?: string;
     pelajarIds?: string[];
     pelajarCount?: number; // Jumlah pelajar (cache)
-    jadual?: JadualKelas[];
+    deskripsi?: string;
+    jadual?: JadualKelas[] | string; // Allow string for legacy or simple display
     hari?: string; // Cache primary day for easy listing
     masa?: string; // Legacy time string
     masaMula?: string;
@@ -108,6 +110,7 @@ export interface RekodTasmik {
     disahkan?: boolean; // Alias
     tarikhPengesahan?: Date;
     tarikh?: any; // Alias for Firestore timestamp or Date
+    pelajarNama?: string; // Cached name for listing
 }
 
 export interface Kehadiran {

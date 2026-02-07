@@ -1,78 +1,78 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Header } from "@/components/layout";
-import { Card, CardContent, Button, Input, Badge, Select } from "@/components/ui";
-import { collection, getDocs, query, where, addDoc, serverTimestamp, doc, updateDoc, deleteDoc } from "firebase/firestore";
+import Link from "next/link";
+import { collection, getDocs, query, where, addDoc, serverTimestamp, doc, updateDoc, deleteDoc, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAdminData } from "@/contexts/AdminDataContext";
 
 export default function PengurusanKelasPage() {
-    const [senaraiKelas, setSenaraiKelas] = useState<any[]>([]);
-    const [guruOptions, setGuruOptions] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { user } = useAuth();
+    const { senaraiKelas: rawKelas, senaraiGuru, senaraiPelajar, syncing } = useAdminData();
+    const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
+    const [filterTahun, setFilterTahun] = useState("");
     const [showAddModal, setShowAddModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [selectedKelas, setSelectedKelas] = useState<any>(null);
     const [formData, setFormData] = useState({
         nama: "",
-        guruId: "", // Simpan ID untuk query
-        guruNama: "", // Simpan Nama untuk display
-        hari: "",
-        masaMula: "",
-        masaTamat: ""
+        guruId: "",
+        guruNama: "",
+        hari: "Isnin - Rabu",
+        masaMula: "08:00",
+        masaTamat: "10:00"
     });
 
-    const fetchData = async () => {
-        setLoading(true);
-        try {
-            // Fetch Kelas
-            const kSnap = await getDocs(collection(db, "kelas"));
-            const kDataRaw = kSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    // Prepare Guru Map and Options
+    const guruMap: Record<string, any> = {};
+    const guruOptions = senaraiGuru.map(guru => {
+        guruMap[guru.id] = guru;
+        return {
+            value: guru.id,
+            label: guru.nama,
+            photoURL: guru.photoURL
+        };
+    });
 
-            // Fetch Pelajar Counts
-            const kDataWithCounts = await Promise.all(kDataRaw.map(async (k: any) => {
-                let count = 0;
+    // Enrich Kelas Data (Sync with current global lists)
+    const senaraiKelas = rawKelas.map(kelas => {
+        const studentsInClass = senaraiPelajar.filter(p => p.kelasId === kelas.id || p.kelas === kelas.nama);
+        const count = studentsInClass.length;
 
-                // 1. Coba hitung by ID
-                const qId = query(collection(db, "pelajar"), where("kelasId", "==", k.id));
-                const sId = await getDocs(qId);
-                count = sId.size;
+        // Calculate progress: Average completion percentage of 30 Juzuks (Assuming stored/fallback)
+        let totalProgress = 0;
+        studentsInClass.forEach(pelajar => {
+            const currentJuzuk = pelajar.lastJuzuk || pelajar.juzukSelesai || 0;
+            const studentProgress = (parseInt(currentJuzuk) / 30) * 100;
+            totalProgress += Math.min(studentProgress, 100);
+        });
 
-                // 2. Fallback: Coba hitung by Nama (Legacy Support)
-                if (count === 0 && k.nama) {
-                    const qName = query(collection(db, "pelajar"), where("kelas", "==", k.nama));
-                    const sName = await getDocs(qName);
-                    if (sName.size > 0) {
-                        count = sName.size;
-                    }
-                }
+        const averageProgress = count > 0 ? Math.round(totalProgress / count) : 0;
 
-                return { ...k, pelajarCount: count };
-            }));
+        return {
+            ...kelas,
+            pelajarCount: count,
+            progress: averageProgress,
+            guruData: guruMap[kelas.guruId] || { nama: kelas.guru || "Tiada Guru", photoURL: null }
+        };
+    });
 
-            setSenaraiKelas(kDataWithCounts);
-
-            // Fetch Gurus for options
-            const gSnap = await getDocs(query(collection(db, "users"), where("role", "==", "guru")));
-            const gOptions = gSnap.docs.map(doc => ({
-                value: doc.id, // Value adalah UID
-                label: doc.data().nama // Label adalah Nama
-            }));
-            setGuruOptions(gOptions);
-        } catch (error) {
-            console.error("Error fetching kelas data:", error);
-        } finally {
-            setLoading(false);
-        }
+    const resetForm = () => {
+        setFormData({
+            nama: "",
+            guruId: "",
+            guruNama: "",
+            hari: "Isnin - Rabu",
+            masaMula: "08:00",
+            masaTamat: "10:00"
+        });
     };
 
-    useEffect(() => {
-        fetchData();
-    }, []);
-
-    const handleAddKelas = async () => {
+    const handleAddKelas = async (e: React.FormEvent) => {
+        e.preventDefault();
         if (!formData.nama || !formData.guruId) {
             alert("Sila isi nama kelas dan lantik guru pembimbing.");
             return;
@@ -83,24 +83,15 @@ export default function PengurusanKelasPage() {
             await addDoc(collection(db, "kelas"), {
                 nama: formData.nama,
                 guruId: formData.guruId,
-                guru: formData.guruNama, // Simpan nama di field 'guru' agar kompatibel
+                guru: formData.guruNama,
                 hari: formData.hari,
                 masaMula: formData.masaMula,
                 masaTamat: formData.masaTamat,
-                pelajarCount: 0,
                 createdAt: serverTimestamp()
             });
 
-            setFormData({
-                nama: "",
-                guruId: "",
-                guruNama: "",
-                hari: "",
-                masaMula: "",
-                masaTamat: ""
-            });
+            resetForm();
             setShowAddModal(false);
-            fetchData(); // Refresh list
         } catch (error) {
             console.error("Error saving kelas:", error);
             alert("Gagal menyimpan data kelas.");
@@ -109,35 +100,8 @@ export default function PengurusanKelasPage() {
         }
     };
 
-    const handleDeleteKelas = async (id: string, nama: string) => {
-        if (!window.confirm(`Adakah anda pasti ingin menghapus kelas "${nama}"? Tindakan ini tidak boleh dibatalkan.`)) {
-            return;
-        }
-
-        try {
-            await deleteDoc(doc(db, "kelas", id));
-            fetchData();
-            alert("Kelas berjaya dihapus.");
-        } catch (error) {
-            console.error("Error deleting kelas:", error);
-            alert("Gagal menghapus kelas.");
-        }
-    };
-
-    const openEditModal = (kelas: any) => {
-        setSelectedKelas(kelas);
-        setFormData({
-            nama: kelas.nama || "",
-            guruId: kelas.guruId || "",
-            guruNama: kelas.guru || "",
-            hari: kelas.hari || "",
-            masaMula: kelas.masaMula || "",
-            masaTamat: kelas.masaTamat || ""
-        });
-        setShowEditModal(true);
-    };
-
-    const handleUpdateKelas = async () => {
+    const handleUpdateKelas = async (e: React.FormEvent) => {
+        e.preventDefault();
         if (!selectedKelas) return;
         if (!formData.nama || !formData.guruId) {
             alert("Sila isi nama kelas dan pilih guru.");
@@ -155,17 +119,9 @@ export default function PengurusanKelasPage() {
                 masaTamat: formData.masaTamat
             });
 
-            setFormData({
-                nama: "",
-                guruId: "",
-                guruNama: "",
-                hari: "",
-                masaMula: "",
-                masaTamat: ""
-            });
             setShowEditModal(false);
             setSelectedKelas(null);
-            fetchData();
+            resetForm();
             alert("Kelas berjaya dikemas kini!");
         } catch (error) {
             console.error("Error updating kelas:", error);
@@ -175,254 +131,298 @@ export default function PengurusanKelasPage() {
         }
     };
 
-    const filteredKelas = senaraiKelas.filter(kelas =>
-        (kelas.nama || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (kelas.guru || "").toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const handleDeleteKelas = async (id: string, nama: string) => {
+        if (!window.confirm(`Adakah anda pasti ingin menghapus kelas "${nama}"? Tindakan ini tidak boleh dibatalkan.`)) {
+            return;
+        }
+
+        try {
+            await deleteDoc(doc(db, "kelas", id));
+            alert("Kelas berjaya dihapus.");
+        } catch (error) {
+            console.error("Error deleting kelas:", error);
+            alert("Gagal menghapus kelas.");
+        }
+    };
+
+    const openEditModal = (kelas: any) => {
+        setSelectedKelas(kelas);
+        setFormData({
+            nama: kelas.nama || "",
+            guruId: kelas.guruId || "",
+            guruNama: kelas.guru || "",
+            hari: kelas.hari || "Isnin - Rabu",
+            masaMula: kelas.masaMula || "08:00",
+            masaTamat: kelas.masaTamat || "10:00"
+        });
+        setShowEditModal(true);
+    };
+
+    const filteredKelas = senaraiKelas.filter(kelas => {
+        const matchSearch = (kelas.nama || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (kelas.guru || "").toLowerCase().includes(searchQuery.toLowerCase());
+        const matchTahun = filterTahun === "" || (kelas.nama || "").includes(filterTahun);
+        return matchSearch && matchTahun;
+    });
 
     return (
-        <div>
-            <Header
-                title="Pengurusan Kelas"
-                showBack
-                rightAction={
-                    <Button size="sm" onClick={() => setShowAddModal(true)}>
-                        ➕ Tambah
-                    </Button>
-                }
-            />
-
-            <div className="px-4 py-4">
-                {/* Search */}
-                <Input
-                    placeholder="🔍 Cari nama kelas atau guru..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="mb-4"
-                />
-
-                {loading ? (
-                    <div className="py-20 text-center">
-                        <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-                        <p className="text-slate-500">Memuatkan data kelas...</p>
+        <div className="min-h-screen">
+            {/* Header / Breadcrumbs */}
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-4 md:px-8 md:py-6">
+                <div className="flex flex-col gap-4 max-w-7xl mx-auto">
+                    <div className="lg:hidden flex items-center gap-2">
+                        <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center">
+                            <span className="material-symbols-outlined text-white text-sm">menu_book</span>
+                        </div>
+                        <span className="font-bold text-slate-800 dark:text-white">Tasmik Pro</span>
                     </div>
-                ) : (
-                    <div className="space-y-3">
+                    <div className="flex flex-row items-center justify-between gap-4">
+                        <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight line-clamp-1">Pengurusan Kelas</h1>
+                    </div>
+                </div>
+            </header>
+
+            <div className="p-4 md:p-8 space-y-6 max-w-7xl mx-auto animate-fade-in">
+                {/* Search & Filter Section */}
+                <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap gap-4 items-center">
+                    <div className="flex-1 min-w-[300px] relative">
+                        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg">search</span>
+                        <input
+                            type="text"
+                            placeholder="Cari nama kelas atau guru..."
+                            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                    </div>
+
+                </div>
+
+                <div className="relative">
+                    {syncing && (
+                        <div className="fixed top-20 right-8 z-50 flex items-center gap-3 bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm px-4 py-2 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 animate-in fade-in slide-in-from-right-4 duration-300">
+                            <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+                            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Mengemas kini...</span>
+                        </div>
+                    )}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                         {filteredKelas.map((kelas) => (
-                            <Card key={kelas.id} interactive>
-                                <div className="flex items-start justify-between">
-                                    <div className="flex items-start gap-3">
-                                        <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center flex-shrink-0">
-                                            <span className="text-xl">📚</span>
-                                        </div>
+                            <div key={kelas.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden flex flex-col group h-full">
+                                <div className="p-5 pb-0">
+                                    <div className="flex justify-between items-start mb-3">
                                         <div>
-                                            <div className="font-semibold text-slate-800">{kelas.nama || 'Nama Kelas Tidak Set'}</div>
-                                            <div className="text-sm text-emerald-600 font-medium">👨‍🏫 {kelas.guru || 'Belum Dilantik'}</div>
-                                            <div className="text-sm text-slate-500">👥 {kelas.pelajarCount || 0} Pelajar</div>
-                                            <div className="mt-2 text-xs bg-slate-100 text-slate-600 px-2 py-1 rounded-md inline-block">
-                                                ⏰ {kelas.hari || 'Tiada Hari'} • {kelas.masaMula || kelas.masa || 'Tiada Masa'}
+                                            <span className="inline-flex px-2 py-0.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 text-[9px] font-bold tracking-wider uppercase rounded text-xs mb-1">
+                                                {kelas.nama?.includes("Tahun") ? kelas.nama.split(" ")[0] + " " + kelas.nama.split(" ")[1] : "Tasmik"}
+                                            </span>
+                                            <h3 className="text-lg font-bold text-slate-800 dark:text-white tracking-tight leading-tight">{kelas.nama}</h3>
+                                        </div>
+                                        <div className="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <button
+                                                onClick={() => openEditModal(kelas)}
+                                                className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-all"
+                                                title="Edit"
+                                            >
+                                                <span className="material-symbols-outlined text-lg">edit_square</span>
+                                            </button>
+                                            <button
+                                                onClick={() => handleDeleteKelas(kelas.id, kelas.nama)}
+                                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-all"
+                                                title="Padam"
+                                            >
+                                                <span className="material-symbols-outlined text-lg">delete</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-50 dark:border-slate-800/50">
+                                        <div className="flex items-center">
+                                            <div className="w-8 h-8 rounded-full overflow-hidden mr-2.5 ring-2 ring-slate-50 dark:ring-slate-800 bg-slate-100 flex items-center justify-center">
+                                                {kelas.guruData?.photoURL ? (
+                                                    <img src={kelas.guruData.photoURL} alt="Guru" className="w-full h-full object-cover" />
+                                                ) : (
+                                                    <span className="text-[10px] font-bold text-slate-400">{kelas.guruData?.nama?.substring(0, 2).toUpperCase() || "??"}</span>
+                                                )}
+                                            </div>
+                                            <div className="overflow-hidden">
+                                                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tight">Guru Pembimbing</p>
+                                                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 line-clamp-1 max-w-[120px]">{kelas.guruData?.nama || "Belum Dilantik"}</p>
+                                            </div>
+                                        </div>
+                                        <div className="text-right pl-2">
+                                            <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tight">Kapasiti</p>
+                                            <p className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-end">
+                                                <span className="material-symbols-outlined text-xs mr-1">group</span> {kelas.pelajarCount || 0}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="mb-4">
+                                        <div className="flex items-center space-x-2 bg-slate-50 dark:bg-slate-800/40 p-2 rounded-xl">
+                                            <div className="bg-white dark:bg-slate-800 p-1.5 rounded-lg shadow-sm">
+                                                <span className="material-symbols-outlined text-emerald-600 text-sm">calendar_today</span>
+                                            </div>
+                                            <div>
+                                                <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">{kelas.hari || "-"}</p>
+                                                <p className="text-[9px] text-slate-500">{kelas.masaMula && kelas.masaTamat ? `${kelas.masaMula} - ${kelas.masaTamat}` : "Masa belum ditetapkan"}</p>
                                             </div>
                                         </div>
                                     </div>
-                                    <div className="flex flex-col gap-2">
-                                        <button
-                                            onClick={() => openEditModal(kelas)}
-                                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"
-                                            title="Edit Kelas"
-                                        >
-                                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                </div>
+
+                                <div className="p-4 pt-0">
+                                    <div className="bg-slate-50 dark:bg-slate-800/30 rounded-xl p-3 flex items-center justify-between">
+                                        <div className="flex-1">
+                                            <p className="text-[9px] font-bold text-slate-500 uppercase tracking-tight mb-0.5">Pencapaian</p>
+                                            <p className="text-sm font-black text-slate-800 dark:text-white">{kelas.progress}% <span className="text-[9px] font-medium text-slate-400">Progres</span></p>
+                                        </div>
+                                        <div className="relative w-8 h-8 flex items-center justify-center">
+                                            <svg className="w-full h-full transform -rotate-90">
+                                                <circle
+                                                    cx="16"
+                                                    cy="16"
+                                                    r="13"
+                                                    stroke="currentColor"
+                                                    strokeWidth="3"
+                                                    fill="transparent"
+                                                    className="text-slate-200 dark:text-slate-700"
+                                                />
+                                                <circle
+                                                    cx="16"
+                                                    cy="16"
+                                                    r="13"
+                                                    stroke="currentColor"
+                                                    strokeWidth="3"
+                                                    fill="transparent"
+                                                    strokeDasharray={81.68}
+                                                    strokeDashoffset={81.68 - (81.68 * kelas.progress) / 100}
+                                                    strokeLinecap="round"
+                                                    className="text-emerald-500 transition-all duration-1000"
+                                                />
                                             </svg>
-                                        </button>
-                                        <button
-                                            onClick={() => handleDeleteKelas(kelas.id, kelas.nama)}
-                                            className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition-colors"
-                                            title="Padam Kelas"
-                                        >
-                                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                            </svg>
-                                        </button>
+                                            <span className="absolute text-[7px] font-bold text-emerald-600">{kelas.progress}%</span>
+                                        </div>
                                     </div>
                                 </div>
-                            </Card>
+                            </div>
                         ))}
 
-                        {filteredKelas.length === 0 && (
-                            <div className="text-center py-12 text-slate-500">
-                                <span className="text-4xl block mb-2">📚</span>
-                                <p>Tiada kelas dijumpai</p>
+                        <button
+                            onClick={() => { resetForm(); setShowAddModal(true); }}
+                            className="border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col items-center justify-center p-5 text-slate-400 hover:text-emerald-600 hover:border-emerald-600 hover:bg-emerald-50/30 dark:hover:bg-emerald-900/10 transition-all group h-full min-h-[200px]"
+                        >
+                            <div className="w-12 h-12 rounded-xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center mb-3 group-hover:scale-110 group-hover:bg-emerald-600/10 transition-all">
+                                <span className="material-symbols-outlined text-3xl">add</span>
                             </div>
-                        )}
+                            <p className="text-base font-bold">Tambah Kelas Baru</p>
+                            <p className="text-xs mt-1 opacity-70">Wujudkan sesi pembelajaran baru</p>
+                        </button>
+                    </div>
+                </div>
+
+                {/* Add/Edit Modal */}
+                {(showAddModal || showEditModal) && (
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 overflow-y-auto">
+                        <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => { setShowAddModal(false); setShowEditModal(false); }}></div>
+                        <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl relative z-10 overflow-hidden animate-in zoom-in duration-200">
+                            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                                <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                                    {showAddModal ? "Tambah Kelas Baru" : "Kemaskini Maklumat Kelas"}
+                                </h3>
+                                <button className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors" onClick={() => { setShowAddModal(false); setShowEditModal(false); }}>
+                                    <span className="material-symbols-outlined text-slate-500">close</span>
+                                </button>
+                            </div>
+                            <form onSubmit={showAddModal ? handleAddKelas : handleUpdateKelas} className="p-6 space-y-5">
+                                <div>
+                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Nama Kelas</label>
+                                    <input
+                                        className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                        placeholder="Contoh: 1 Al-Farabi"
+                                        type="text"
+                                        value={formData.nama}
+                                        onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+                                        required
+                                    />
+                                </div>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Hari</label>
+                                        <select
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            value={formData.hari}
+                                            onChange={(e) => setFormData({ ...formData, hari: e.target.value })}
+                                        >
+                                            <option value="Isnin - Rabu">Isnin - Rabu</option>
+                                            <option value="Selasa - Khamis">Selasa - Khamis</option>
+                                            <option value="Hujung Minggu">Hujung Minggu</option>
+                                            <option value="Setiap Hari">Setiap Hari</option>
+                                        </select>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Mula</label>
+                                            <input
+                                                className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                                type="time"
+                                                value={formData.masaMula}
+                                                onChange={(e) => setFormData({ ...formData, masaMula: e.target.value })}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Tamat</label>
+                                            <input
+                                                className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                                type="time"
+                                                value={formData.masaTamat}
+                                                onChange={(e) => setFormData({ ...formData, masaTamat: e.target.value })}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Guru Bertugas</label>
+                                    <select
+                                        className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                        value={formData.guruId}
+                                        onChange={(e) => {
+                                            const selectedGuru = guruOptions.find(opt => opt.value === e.target.value);
+                                            setFormData({
+                                                ...formData,
+                                                guruId: e.target.value,
+                                                guruNama: selectedGuru ? selectedGuru.label : ""
+                                            });
+                                        }}
+                                        required
+                                    >
+                                        <option value="">Pilih Guru</option>
+                                        {guruOptions.map(opt => (
+                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="px-6 py-5 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-end space-x-3 -mx-6 -mb-6 mt-6">
+                                    <button
+                                        type="button"
+                                        className="px-6 py-2.5 rounded-xl font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                                        onClick={() => { setShowAddModal(false); setShowEditModal(false); }}
+                                        disabled={saving}
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-semibold shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
+                                        disabled={saving}
+                                    >
+                                        {saving ? "Menyimpan..." : "Simpan Maklumat"}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
                 )}
             </div>
-
-            {/* Add Modal */}
-            {showAddModal && (
-                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl w-full max-w-md p-6 animate-in fade-in duration-300 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-xl font-bold text-slate-800">Cipta Kelas Baru</h2>
-                            <button onClick={() => setShowAddModal(false)} className="p-2 text-slate-400 hover:text-slate-600 transition-colors">
-                                ✕
-                            </button>
-                        </div>
-
-                        <div className="space-y-4">
-                            <Input
-                                label="Nama Kelas"
-                                placeholder="Contoh: Kelas Hafazan Ar-Raudhah"
-                                value={formData.nama}
-                                onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                            />
-                            <Select
-                                label="Guru Pembimbing"
-                                options={guruOptions}
-                                placeholder="Pilih Guru"
-                                value={formData.guruId}
-                                onChange={(e) => {
-                                    const selectedGuru = guruOptions.find(opt => opt.value === e.target.value);
-                                    setFormData({
-                                        ...formData,
-                                        guruId: e.target.value,
-                                        guruNama: selectedGuru ? selectedGuru.label : ""
-                                    });
-                                }}
-                            />
-                            <Input
-                                label="Hari Pengajian"
-                                placeholder="Contoh: Isnin - Jumaat"
-                                value={formData.hari}
-                                onChange={(e) => setFormData({ ...formData, hari: e.target.value })}
-                            />
-                            <div className="grid grid-cols-2 gap-3">
-                                <Input
-                                    label="Masa Mula"
-                                    type="time"
-                                    value={formData.masaMula}
-                                    onChange={(e) => setFormData({ ...formData, masaMula: e.target.value })}
-                                />
-                                <Input
-                                    label="Masa Tamat"
-                                    type="time"
-                                    value={formData.masaTamat}
-                                    onChange={(e) => setFormData({ ...formData, masaTamat: e.target.value })}
-                                />
-                            </div>
-
-                            <div className="flex gap-3 pt-6">
-                                <Button
-                                    variant="secondary"
-                                    className="flex-1 rounded-2xl"
-                                    onClick={() => setShowAddModal(false)}
-                                    disabled={saving}
-                                >
-                                    Batal
-                                </Button>
-                                <Button
-                                    className="flex-1 rounded-2xl bg-purple-600 hover:bg-purple-700 shadow-lg shadow-purple-500/20"
-                                    onClick={handleAddKelas}
-                                    disabled={saving}
-                                >
-                                    {saving ? "Menyimpan..." : "Simpan"}
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Edit Modal */}
-            {showEditModal && (
-                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl w-full max-w-md p-6 animate-in fade-in duration-300 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-xl font-bold text-slate-800">Edit Kelas</h2>
-                            <button onClick={() => setShowEditModal(false)} className="p-2 text-slate-400 hover:text-slate-600 transition-colors">
-                                ✕
-                            </button>
-                        </div>
-
-                        <div className="space-y-4">
-                            <Input
-                                label="Nama Kelas"
-                                placeholder="Contoh: Kelas Al-Quran 1"
-                                value={formData.nama}
-                                onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                            />
-
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Guru Bertugas</label>
-                                <Select
-                                    options={guruOptions}
-                                    placeholder="Pilih Guru"
-                                    value={formData.guruId}
-                                    onChange={(e) => {
-                                        const selectedGuru = guruOptions.find(g => g.value === e.target.value);
-                                        setFormData({
-                                            ...formData,
-                                            guruId: e.target.value,
-                                            guruNama: selectedGuru ? selectedGuru.label : ""
-                                        });
-                                    }}
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Hari</label>
-                                <Select
-                                    options={[
-                                        { value: "Isnin", label: "Isnin" },
-                                        { value: "Selasa", label: "Selasa" },
-                                        { value: "Rabu", label: "Rabu" },
-                                        { value: "Khamis", label: "Khamis" },
-                                        { value: "Jumaat", label: "Jumaat" },
-                                        { value: "Sabtu", label: "Sabtu" },
-                                        { value: "Ahad", label: "Ahad" },
-                                    ]}
-                                    placeholder="Pilih Hari"
-                                    value={formData.hari}
-                                    onChange={(e) => setFormData({ ...formData, hari: e.target.value })}
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                                <Input
-                                    label="Masa Mula"
-                                    type="time"
-                                    value={formData.masaMula}
-                                    onChange={(e) => setFormData({ ...formData, masaMula: e.target.value })}
-                                />
-                                <Input
-                                    label="Masa Tamat"
-                                    type="time"
-                                    value={formData.masaTamat}
-                                    onChange={(e) => setFormData({ ...formData, masaTamat: e.target.value })}
-                                />
-                            </div>
-
-                            <div className="flex gap-3 pt-6">
-                                <Button
-                                    variant="secondary"
-                                    className="flex-1 rounded-2xl"
-                                    onClick={() => setShowEditModal(false)}
-                                    disabled={saving}
-                                >
-                                    Batal
-                                </Button>
-                                <Button
-                                    className="flex-1 rounded-2xl bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/20"
-                                    onClick={handleUpdateKelas}
-                                    disabled={saving}
-                                >
-                                    {saving ? "Mengemas kini..." : "Simpan Perubahan"}
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 }

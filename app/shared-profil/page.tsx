@@ -3,113 +3,156 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { getUserProfile } from "@/lib/db";
-
-import { Header } from "@/components/layout";
-import { Card, Button, Badge } from "@/components/ui";
-import { useRouter } from "next/navigation";
-
-// Since Avatar is not built yet, I will use a simple circle with icon
-const SimpleAvatar = ({ char }: { char: string }) => (
-    <div className="w-24 h-24 bg-emerald-500 rounded-full border-4 border-white shadow-lg flex items-center justify-center text-3xl text-white font-bold mx-auto">
-        {char}
-    </div>
-);
+import { Badge } from "@/components/ui";
 
 export default function GenericProfilPage({ role }: { role: string }) {
-    const router = useRouter();
-    const { user, logout } = useAuth();
-    const [profile, setProfile] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        const fetchProfile = async () => {
-            if (user?.uid) {
-                const userData = await getUserProfile(user.uid);
-                setProfile(userData);
-            }
-            setLoading(false);
-        };
-        fetchProfile();
-    }, [user]);
+    const { user, userProfile, logout, loading: authLoading } = useAuth();
 
     const handleLogout = async () => {
         if (window.confirm("Adakah anda pasti ingin log keluar?")) {
             await logout();
-            router.push("/login"); // Sebenarnya auth context akan auto-redirect, tapi ini safetynya
+            window.location.href = "/login"; // Force full reload to clear states
         }
     };
 
-    if (loading) return <div className="p-8 text-center text-slate-500">Memuatkan profil...</div>;
+    if (authLoading) {
+        return (
+            <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0f172a] p-8">
+                <div className="max-w-7xl mx-auto space-y-6">
+                    <div className="h-10 bg-slate-200 dark:bg-slate-800 rounded-xl w-1/3 animate-pulse"></div>
+                    <div className="flex flex-col items-center gap-4">
+                        <div className="w-20 h-20 bg-slate-200 dark:bg-slate-800 rounded-full animate-pulse"></div>
+                        <div className="h-6 w-32 bg-slate-200 dark:bg-slate-800 rounded animate-pulse"></div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     const displayData = {
-        nama: profile?.nama || user?.displayName || "Pengguna",
-        email: profile?.email || user?.email || "-",
-        telefon: profile?.telefon || "-",
+        nama: userProfile?.nama || user?.displayName || "Pengguna",
+        email: userProfile?.email || user?.email || "-",
+        telefon: userProfile?.telefon || "-",
         id: user?.uid ? user.uid.substring(0, 6).toUpperCase() : "ID",
-        roleDisplay: profile?.role || role
+        roleDisplay: userProfile?.role || role
     };
 
     return (
-        <div>
-            <Header title="Profil Saya" showBack />
-
-            <div className="px-4 py-8">
-                <div className="text-center mb-8">
-                    <SimpleAvatar char={displayData.nama[0]} />
-                    <h2 className="mt-4 text-xl font-bold text-slate-800">{displayData.nama}</h2>
-                    <p className="text-sm text-slate-500">ID: {displayData.id}</p>
-                    <Badge variant="success" className="mt-2 text-xs uppercase tracking-widest px-4 py-1">
-                        {displayData.roleDisplay}
-                    </Badge>
+        <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0f172a] transition-colors duration-200">
+            {/* Header */}
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 transition-colors duration-200 px-4 py-4 md:px-8 md:py-5">
+                <div className="max-w-7xl mx-auto">
+                    <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight">Profil Saya</h1>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Maklumat akaun anda</p>
                 </div>
+            </header>
 
-                <div className="space-y-4">
-                    <Card>
-                        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Maklumat Peribadi</h3>
-                        <div className="space-y-4">
-                            <div>
-                                <label className="text-xs text-slate-500">E-mel</label>
-                                <p className="font-medium text-slate-800">{displayData.email}</p>
+            <div className="p-4 md:p-8 space-y-6 max-w-7xl mx-auto pb-24">
+                {/* Two Column Layout */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    {/* Left Column - Profile Card */}
+                    <div className="lg:col-span-1">
+                        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 text-center sticky top-24">
+                            <div className="w-20 h-20 bg-emerald-500 rounded-full flex items-center justify-center text-2xl text-white font-bold mx-auto shadow-lg shadow-emerald-500/20">
+                                {displayData.nama[0]}
                             </div>
-                            <div>
-                                <label className="text-xs text-slate-500">No. Telefon</label>
-                                <p className="font-medium text-slate-800">{displayData.telefon}</p>
+                            <h2 className="mt-4 text-lg font-bold text-slate-800 dark:text-white">{displayData.nama}</h2>
+                            <p className="text-xs text-slate-400 mt-0.5">ID: {displayData.id}</p>
+                            <div className="mt-3">
+                                <Badge variant="success" size="sm" className="uppercase tracking-widest">
+                                    {displayData.roleDisplay}
+                                </Badge>
+                            </div>
+
+                            <div className="mt-6 pt-6 border-t border-slate-100 dark:border-slate-800 text-left space-y-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-9 h-9 bg-blue-100 dark:bg-blue-900/20 text-blue-600 rounded-lg flex items-center justify-center">
+                                        <span className="material-icons-round text-lg">email</span>
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] text-slate-400 uppercase tracking-wider">E-mel</p>
+                                        <p className="text-xs font-medium text-slate-700 dark:text-slate-300 break-all">{displayData.email}</p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                    <div className="w-9 h-9 bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 rounded-lg flex items-center justify-center">
+                                        <span className="material-icons-round text-lg">phone</span>
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] text-slate-400 uppercase tracking-wider">Telefon</p>
+                                        <p className="text-xs font-medium text-slate-700 dark:text-slate-300">{displayData.telefon}</p>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                    </Card>
+                    </div>
 
-                    <Card interactive onClick={() => alert('Fungsi ini dalam pembangunan')}>
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                                <span className="text-xl">💳</span>
-                                <span className="text-sm font-medium text-slate-700">Kaedah Pembayaran/Yuran</span>
-                            </div>
-                            <span className="text-slate-400">›</span>
+                    {/* Right Column - Menu Cards */}
+                    <div className="lg:col-span-2 space-y-6">
+                        {/* Quick Menu Cards - Grid */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <button
+                                onClick={() => alert('Fungsi ini dalam pembangunan')}
+                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex items-start gap-4 hover:border-emerald-500/30 hover:shadow-lg transition-all group text-left"
+                            >
+                                <div className="w-12 h-12 bg-amber-50 dark:bg-amber-900/10 text-amber-600 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                                    <span className="material-icons-round text-2xl">credit_card</span>
+                                </div>
+                                <div>
+                                    <h4 className="font-bold text-slate-800 dark:text-white group-hover:text-emerald-600 transition-colors">Pembayaran</h4>
+                                    <p className="text-xs text-slate-500 mt-0.5">Urus kaedah pembayaran & yuran</p>
+                                </div>
+                            </button>
+
+                            <button
+                                onClick={() => alert('Fungsi ini dalam pembangunan')}
+                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex items-start gap-4 hover:border-emerald-500/30 hover:shadow-lg transition-all group text-left"
+                            >
+                                <div className="w-12 h-12 bg-purple-50 dark:bg-purple-900/10 text-purple-600 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                                    <span className="material-icons-round text-2xl">settings</span>
+                                </div>
+                                <div>
+                                    <h4 className="font-bold text-slate-800 dark:text-white group-hover:text-emerald-600 transition-colors">Tetapan</h4>
+                                    <p className="text-xs text-slate-500 mt-0.5">Urus tetapan akaun anda</p>
+                                </div>
+                            </button>
+
+                            <button
+                                onClick={() => alert('Fungsi ini dalam pembangunan')}
+                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex items-start gap-4 hover:border-emerald-500/30 hover:shadow-lg transition-all group text-left"
+                            >
+                                <div className="w-12 h-12 bg-blue-50 dark:bg-blue-900/10 text-blue-600 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                                    <span className="material-icons-round text-2xl">lock</span>
+                                </div>
+                                <div>
+                                    <h4 className="font-bold text-slate-800 dark:text-white group-hover:text-emerald-600 transition-colors">Keselamatan</h4>
+                                    <p className="text-xs text-slate-500 mt-0.5">Tukar kata laluan & 2FA</p>
+                                </div>
+                            </button>
+
+                            <button
+                                onClick={() => alert('Fungsi ini dalam pembangunan')}
+                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex items-start gap-4 hover:border-emerald-500/30 hover:shadow-lg transition-all group text-left"
+                            >
+                                <div className="w-12 h-12 bg-rose-50 dark:bg-rose-900/10 text-rose-600 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                                    <span className="material-icons-round text-2xl">help</span>
+                                </div>
+                                <div>
+                                    <h4 className="font-bold text-slate-800 dark:text-white group-hover:text-emerald-600 transition-colors">Bantuan</h4>
+                                    <p className="text-xs text-slate-500 mt-0.5">FAQ & hubungi sokongan</p>
+                                </div>
+                            </button>
                         </div>
-                    </Card>
 
-                    <Card interactive onClick={() => alert('Fungsi ini dalam pembangunan')}>
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                                <span className="text-xl">🛠️</span>
-                                <span className="text-sm font-medium text-slate-700">Tetapan Akaun</span>
-                            </div>
-                            <span className="text-slate-400">›</span>
+                        {/* App Info */}
+                        <div className="text-center pt-4">
+                            <p className="text-[10px] text-slate-400">
+                                Dikuasakan oleh Tasmik App v1.0
+                            </p>
                         </div>
-                    </Card>
-                </div>
-
-                <div className="mt-12 space-y-4">
-                    <Button variant="danger" className="w-full py-4 rounded-2xl flex items-center justify-center gap-2" onClick={handleLogout}>
-                        <span>🚪</span> Log Keluar
-                    </Button>
-                    <p className="text-center text-xs text-slate-400">
-                        Dikuasakan oleh Tasmik App v1.0
-                    </p>
+                    </div>
                 </div>
             </div>
         </div>
     );
 }
-
-

@@ -46,7 +46,7 @@ export function Header({ title, showBack = false, rightAction, className }: Head
                             </svg>
                         </button>
                     )}
-                    <h1 className="text-lg font-semibold text-slate-800">{title}</h1>
+                    <h1 className="text-xl font-bold text-slate-800 dark:text-white">{title}</h1>
                 </div>
                 {rightAction && <div>{rightAction}</div>}
             </div>

@@ -1,16 +1,20 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { Header } from "@/components/layout";
 import { Card, CardContent, Button, Input, Badge } from "@/components/ui";
 import { collection, getDocs, query, where, addDoc, serverTimestamp, setDoc, doc, updateDoc, deleteDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, createUserWithEmailAndPassword, signOut } from "firebase/auth";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAdminData } from "@/contexts/AdminDataContext";
+import Link from "next/link";
 
 export default function PengurusanGuruPage() {
-    const [senaraiGuru, setSenaraiGuru] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { user } = useAuth();
+    const { senaraiGuru: rawGuru, senaraiKelas, senaraiPelajar, syncing } = useAdminData();
+    const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const [showAddModal, setShowAddModal] = useState(false);
@@ -24,36 +28,27 @@ export default function PengurusanGuruPage() {
         status: "aktif"
     });
 
-    const fetchGuru = async () => {
-        setLoading(true);
-        try {
-            const q = query(collection(db, "users"), where("role", "==", "guru"));
-            const querySnapshot = await getDocs(q);
-            const guruData = querySnapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
+    // Hubungkan data: Guru -> Kelas -> Pelajar
+    const senaraiGuru = rawGuru.map(guru => {
+        // Cari kelas-kelas yang diampu guru ini
+        const assignedClasses = senaraiKelas.filter((k: any) => k.guruId === guru.id || k.guruId === guru.uid);
 
-            // Hitung jumlah kelas untuk setiap guru secara dinamis
-            const kelasSnapshot = await getDocs(collection(db, "kelas"));
-            const kelasList = kelasSnapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
+        // Daftar nama kelas (Gabungkan jika lebih dari satu)
+        const kelasUtama = assignedClasses.length > 0
+            ? assignedClasses.map(k => k.nama).join(", ")
+            : "Tiada Kelas";
 
-            const guruWithKelasCount = guruData.map(guru => {
-                const kelasCount = kelasList.filter((k: any) => k.guruId === guru.id).length;
-                return { ...guru, kelasCount };
-            });
+        // Hitung total pelajar di kelas-kelas tersebut
+        const classIds = assignedClasses.map(k => k.id);
+        const pelajarCount = senaraiPelajar.filter((p: any) => classIds.includes(p.kelasId)).length;
 
-            setSenaraiGuru(guruWithKelasCount);
-        } catch (error) {
-            console.error("Error fetching guru:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchGuru();
-    }, []);
+        return {
+            ...guru,
+            kelasCount: assignedClasses.length,
+            kelasUtama,
+            pelajarCount
+        };
+    });
 
     const handleAddGuru = async () => {
         if (!formData.nama || !formData.email || !formData.kataSandi) {
@@ -109,7 +104,6 @@ export default function PengurusanGuruPage() {
 
             setFormData({ nama: "", email: "", telefon: "", kataSandi: "", status: "aktif" });
             setShowAddModal(false);
-            fetchGuru();
             alert("Guru berjaya didaftarkan!");
         } catch (error: any) {
             console.error("Error saving guru:", error);
@@ -131,13 +125,42 @@ export default function PengurusanGuruPage() {
             return;
         }
 
+        setSaving(true);
         try {
+            // 1. Hapus dari Firebase Authentication via API Route
+            // Kita gunakan API karena client SDK tidak bisa menghapus user lain
+            const response = await fetch('/api/admin/delete-user', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uid: id }),
+            });
+
+            if (!response.ok) {
+                let errorMsg = "API ralat";
+                try {
+                    const errorData = await response.json();
+                    errorMsg = errorData.error || errorMsg;
+                } catch (e) {
+                    errorMsg = `Ralat server (${response.status}). Sila pastikan .env dikonfigurasi dengan betul.`;
+                }
+                console.warn("Auth deletion failed:", errorMsg);
+                // Teruskan hapus Firestore jika error adalah user-not-found (mungkin sudah terhapus)
+                if (!errorMsg.includes("user-not-found")) {
+                    if (!window.confirm(`Gagal membersihkan akaun pendaftaran (${errorMsg}). Teruskan menghapus data pangkalan data saja?`)) {
+                        setSaving(false);
+                        return;
+                    }
+                }
+            }
+
+            // 2. Hapus dari Firestore
             await deleteDoc(doc(db, "users", id));
-            fetchGuru();
-            alert("Data guru berjaya dihapus.");
-        } catch (error) {
+            alert("Data guru berjaya dihapus sepenuhnya.");
+        } catch (error: any) {
             console.error("Error deleting guru:", error);
-            alert("Gagal menghapus data guru.");
+            alert("Gagal menghapus data guru: " + error.message);
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -158,7 +181,6 @@ export default function PengurusanGuruPage() {
 
             setShowEditModal(false);
             setSelectedGuru(null);
-            fetchGuru();
             alert("Data guru berjaya dikemas kini!");
         } catch (error) {
             console.error("Error updating guru:", error);
@@ -186,232 +208,317 @@ export default function PengurusanGuruPage() {
     );
 
     return (
-        <div>
-            <Header
-                title="Pengurusan Guru"
-                showBack
-                rightAction={
-                    <Button size="sm" onClick={() => setShowAddModal(true)}>
-                        ➕ Tambah
-                    </Button>
-                }
-            />
-
-            <div className="px-4 py-4">
-                {/* Search */}
-                <Input
-                    placeholder="🔍 Cari nama atau email guru..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="mb-4"
-                />
-
-                {loading ? (
-                    <div className="py-20 text-center">
-                        <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-                        <p className="text-slate-500">Memuatkan senarai guru...</p>
+        <div className="min-h-screen">
+            {/* Header / Breadcrumbs */}
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-4 md:px-8 md:py-6">
+                <div className="flex flex-col gap-4 max-w-7xl mx-auto">
+                    <div className="lg:hidden flex items-center gap-2">
+                        <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center">
+                            <span className="material-symbols-outlined text-white text-sm">menu_book</span>
+                        </div>
+                        <span className="font-bold text-slate-800 dark:text-white">Tasmik Pro</span>
                     </div>
-                ) : (
-                    <>
-                        {/* Stats */}
-                        <div className="grid grid-cols-2 gap-3 mb-4">
-                            <Card className="text-center py-3 bg-emerald-50 border-emerald-200">
-                                <div className="text-2xl font-bold text-emerald-600">
-                                    {senaraiGuru.filter(g => g.status !== "tidak aktif").length}
-                                </div>
-                                <div className="text-xs text-slate-600">Guru Aktif</div>
-                            </Card>
-                            <Card className="text-center py-3 bg-slate-50 border-slate-200">
-                                <div className="text-2xl font-bold text-slate-600">
-                                    {senaraiGuru.filter(g => g.status === "tidak aktif").length}
-                                </div>
-                                <div className="text-xs text-slate-600">Tidak Aktif</div>
-                            </Card>
-                        </div>
+                    <div className="flex flex-row items-center justify-between gap-4">
+                        <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight line-clamp-1">Pengurusan Guru</h1>
+                        <button
+                            onClick={() => setShowAddModal(true)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 md:px-5 md:py-2.5 rounded-xl font-semibold flex items-center shadow-lg shadow-emerald-600/20 transition-all text-sm whitespace-nowrap"
+                        >
+                            <span className="material-symbols-outlined mr-2 text-lg md:text-xl">person_add</span>
+                            Tambah
+                        </button>
+                    </div>
+                </div>
+            </header>
 
-                        {/* List */}
-                        <div className="space-y-3">
-                            {filteredGuru.map((guru) => (
-                                <Card key={guru.id} interactive>
-                                    <div className="flex items-start justify-between">
-                                        <div className="flex items-start gap-3">
-                                            <div className="w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                                <span className="text-xl">👨‍🏫</span>
-                                            </div>
-                                            <div>
-                                                <div className="font-semibold text-slate-800">{guru.nama || 'Nama Tidak Set'}</div>
-                                                <div className="text-sm text-slate-500">{guru.email}</div>
-                                                <div className="text-sm text-slate-500">📱 {guru.telefon || 'Tiada No. Tel'}</div>
-                                                <div className="flex items-center gap-2 mt-2">
-                                                    <Badge variant={guru.status !== "tidak aktif" ? "success" : "default"} size="sm">
-                                                        {guru.status !== "tidak aktif" ? "✓ Aktif" : "Tidak Aktif"}
-                                                    </Badge>
-                                                    <span className="text-xs text-slate-500">{guru.kelasCount || 0} kelas</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="flex flex-col gap-2">
-                                            <button
-                                                onClick={() => openEditModal(guru)}
-                                                className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors"
-                                                title="Edit Guru"
-                                            >
-                                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                                </svg>
-                                            </button>
-                                            <button
-                                                onClick={() => handleDeleteGuru(guru.id, guru.nama)}
-                                                className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition-colors"
-                                                title="Padam Guru"
-                                            >
-                                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                </svg>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </Card>
-                            ))}
-                        </div>
+            <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto animate-fade-in">
+                {/* Search & Filter Section */}
+                <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap gap-4 items-center">
+                    <div className="flex-1 min-w-[300px] relative">
+                        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</span>
+                        <input
+                            type="text"
+                            placeholder="Cari nama guru atau ID..."
+                            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <select className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500 py-2.5 px-4 min-w-[140px] appearance-none cursor-pointer">
+                            <option value="">Status</option>
+                            <option>Aktif</option>
+                            <option>Tidak Aktif</option>
+                        </select>
+                    </div>
+                </div>
 
-                        {filteredGuru.length === 0 && (
-                            <div className="text-center py-12 text-slate-500">
-                                <span className="text-4xl block mb-2">🔍</span>
-                                <p>Tiada guru dijumpai</p>
+                {/* Content Section */}
+                <div className="relative">
+                    {syncing && (
+                        <div className="fixed top-20 right-8 z-50 flex items-center gap-3 bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm px-4 py-2 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 animate-in fade-in slide-in-from-right-4 duration-300">
+                            <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+                            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Mengemas kini...</span>
+                        </div>
+                    )}
+
+                    <React.Fragment>
+
+                        {/* Guru Table Section */}
+                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden transition-all duration-200">
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
+                                            <th className="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">Nama Guru</th>
+                                            <th className="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center max-w-[150px]">Kelas Dipertanggungjawab</th>
+                                            <th className="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">Jumlah Pelajar</th>
+                                            <th className="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">Status</th>
+                                            <th className="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">Tindakan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                        {filteredGuru.map((guru) => (
+                                            <tr key={guru.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors group">
+                                                <td className="px-6 py-4">
+                                                    <div className="flex items-center space-x-3">
+                                                        <div className="w-10 h-10 rounded-full overflow-hidden bg-emerald-100 dark:bg-emerald-900/30 ring-2 ring-slate-50 dark:ring-slate-700 group-hover:ring-emerald-500/20 transition-all">
+                                                            {guru.photoURL ? (
+                                                                <img src={guru.photoURL} alt={guru.nama} className="w-full h-full object-cover" />
+                                                            ) : (
+                                                                <div className="w-full h-full flex items-center justify-center text-emerald-600 font-bold uppercase">
+                                                                    {guru.nama?.substring(0, 2) || "G"}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div>
+                                                            <p className="font-semibold text-slate-800 dark:text-white leading-none">{guru.nama || "Tanpa Nama"}</p>
+                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium tracking-tight">ID: {guru.uid?.substring(0, 8).toUpperCase() || guru.id.substring(0, 8).toUpperCase()}</p>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td className="px-6 py-4 text-center">
+                                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
+                                                        {guru.kelasUtama || "Tiada Kelas"}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-4 text-center">
+                                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-200">{guru.pelajarCount || 0}</span>
+                                                </td>
+                                                <td className="px-6 py-4 text-center">
+                                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${guru.status !== "tidak aktif"
+                                                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
+                                                        : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                                                        }`}>
+                                                        {guru.status !== "tidak aktif" ? "Aktif" : "Tidak Aktif"}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-4 text-center">
+                                                    <div className="flex items-center justify-center space-x-1">
+                                                        <button
+                                                            onClick={() => openEditModal(guru)}
+                                                            className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-all"
+                                                            title="Kemaskini"
+                                                        >
+                                                            <span className="material-symbols-outlined text-xl">edit_square</span>
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleDeleteGuru(guru.id, guru.nama)}
+                                                            className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-all"
+                                                            title="Hapus"
+                                                        >
+                                                            <span className="material-symbols-outlined text-xl">delete</span>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+
+                                        {filteredGuru.length === 0 && (
+                                            <tr>
+                                                <td colSpan={5} className="px-6 py-12 text-center text-slate-500">
+                                                    <span className="material-symbols-outlined text-4xl block mb-2 opacity-20">search_off</span>
+                                                    <p className="font-medium">Tiada guru dijumpai</p>
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
                             </div>
-                        )}
-                    </>
+
+                            {/* Pagination Footer */}
+                            <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/30 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                                <p className="text-sm text-slate-500 dark:text-slate-400">
+                                    Menunjukkan <span className="font-bold text-slate-900 dark:text-white">1</span> hingga <span className="font-bold text-slate-900 dark:text-white">{filteredGuru.length}</span> daripada <span className="font-bold text-slate-900 dark:text-white">{senaraiGuru.length}</span> guru
+                                </p>
+                                <div className="flex items-center space-x-2">
+                                    <button className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-50 transition-all" disabled>
+                                        <span className="material-symbols-outlined text-sm">chevron_left</span>
+                                    </button>
+                                    <button className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-bold shadow-md shadow-emerald-500/20">1</button>
+                                    <button className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-white dark:hover:bg-slate-800 transition-all">
+                                        <span className="material-symbols-outlined text-sm">chevron_right</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </React.Fragment>
+                </div>
+
+                {/* Add Modal */}
+                {showAddModal && (
+                    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                        <div className="bg-white dark:bg-slate-900 rounded-[24px] w-full max-w-md p-8 shadow-2xl animate-in zoom-in duration-300 border border-slate-200 dark:border-slate-800">
+                            <div className="flex items-center justify-between mb-8">
+                                <div>
+                                    <h2 className="text-2xl font-extrabold text-slate-800 dark:text-white tracking-tight">Tambah Guru</h2>
+                                    <p className="text-sm text-slate-500 dark:text-slate-400">Daftarkan akaun guru baru ke dalam sistem.</p>
+                                </div>
+                                <button onClick={() => setShowAddModal(false)} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors bg-slate-100 dark:bg-slate-800 rounded-xl">
+                                    <span className="material-symbols-outlined">close</span>
+                                </button>
+                            </div>
+
+                            <div className="space-y-5">
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Nama Penuh</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Ustaz / Ustazah..."
+                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                                        value={formData.nama}
+                                        onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">E-mel Rasmi</label>
+                                    <input
+                                        type="email"
+                                        placeholder="nama@tasmikpro.com"
+                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                                        value={formData.email}
+                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">No. Telefon</label>
+                                    <input
+                                        type="tel"
+                                        placeholder="+6012-3456789"
+                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                                        value={formData.telefon}
+                                        onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Kata Laluan</label>
+                                    <input
+                                        type="password"
+                                        placeholder="Tetapkan kata laluan sementara..."
+                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                                        value={formData.kataSandi}
+                                        onChange={(e) => setFormData({ ...formData, kataSandi: e.target.value })}
+                                    />
+                                </div>
+
+                                <div className="flex gap-4 pt-6">
+                                    <button
+                                        className="flex-1 py-3.5 px-4 rounded-xl font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
+                                        onClick={() => setShowAddModal(false)}
+                                        disabled={saving}
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        className="flex-1 py-3.5 px-4 rounded-xl font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
+                                        onClick={handleAddGuru}
+                                        disabled={saving}
+                                    >
+                                        {saving ? "Menyimpan..." : "Daftar Guru"}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+                {/* Edit Modal */}
+                {showEditModal && (
+                    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                        <div className="bg-white dark:bg-slate-900 rounded-[24px] w-full max-w-md p-8 shadow-2xl animate-in zoom-in duration-300 border border-slate-200 dark:border-slate-800">
+                            <div className="flex items-center justify-between mb-8">
+                                <div>
+                                    <h2 className="text-2xl font-extrabold text-slate-800 dark:text-white tracking-tight">Kemaskini Profil</h2>
+                                    <p className="text-sm text-slate-500 dark:text-slate-400">Ubah maklumat profil guru yang dipilih.</p>
+                                </div>
+                                <button onClick={() => setShowEditModal(false)} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors bg-slate-100 dark:bg-slate-800 rounded-xl">
+                                    <span className="material-symbols-outlined">close</span>
+                                </button>
+                            </div>
+
+                            <div className="space-y-5">
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Nama Penuh</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Ustaz / Ustazah..."
+                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-medium text-slate-800 dark:text-white"
+                                        value={formData.nama}
+                                        onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">E-mel (Tidak boleh diubah)</label>
+                                    <input
+                                        type="email"
+                                        className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-500 font-medium cursor-not-allowed"
+                                        value={formData.email}
+                                        disabled
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">No. Telefon</label>
+                                    <input
+                                        type="tel"
+                                        placeholder="+6012-3456789"
+                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-medium text-slate-800 dark:text-white"
+                                        value={formData.telefon}
+                                        onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Status Akaun</label>
+                                    <select
+                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-medium text-slate-800 dark:text-white"
+                                        value={formData.status}
+                                        onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                                    >
+                                        <option value="aktif">Aktif</option>
+                                        <option value="tidak aktif">Tidak Aktif</option>
+                                    </select>
+                                </div>
+
+                                <div className="flex gap-4 pt-6">
+                                    <button
+                                        className="flex-1 py-3.5 px-4 rounded-xl font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
+                                        onClick={() => setShowEditModal(false)}
+                                        disabled={saving}
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        className="flex-1 py-3.5 px-4 rounded-xl font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
+                                        onClick={handleEditGuru}
+                                        disabled={saving}
+                                    >
+                                        {saving ? "Mengemaskini..." : "Simpan Perubahan"}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 )}
             </div>
-
-            {/* Add Modal - Simple Overlay */}
-            {showAddModal && (
-                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl w-full max-w-md p-6 animate-in fade-in duration-300">
-                        <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-xl font-bold text-slate-800">Tambah Guru Baru</h2>
-                            <button onClick={() => setShowAddModal(false)} className="p-2 text-slate-400 hover:text-slate-600 transition-colors">
-                                ✕
-                            </button>
-                        </div>
-
-                        <div className="space-y-4">
-                            <Input
-                                label="Nama Penuh"
-                                placeholder="Ustaz/Ustazah..."
-                                value={formData.nama}
-                                onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                            />
-                            <Input
-                                label="E-mel"
-                                type="email"
-                                placeholder="contoh@email.com"
-                                value={formData.email}
-                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            />
-                            <Input
-                                label="No. Telefon"
-                                type="tel"
-                                placeholder="012-3456789"
-                                value={formData.telefon}
-                                onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
-                            />
-                            <Input
-                                label="Kata Laluan"
-                                type="password"
-                                placeholder="Min. 6 aksara"
-                                value={formData.kataSandi}
-                                onChange={(e) => setFormData({ ...formData, kataSandi: e.target.value })}
-                            />
-
-                            <div className="flex gap-3 pt-6">
-                                <Button
-                                    variant="secondary"
-                                    className="flex-1 rounded-2xl"
-                                    onClick={() => setShowAddModal(false)}
-                                    disabled={saving}
-                                >
-                                    Batal
-                                </Button>
-                                <Button
-                                    className="flex-1 rounded-2xl bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-500/20"
-                                    onClick={handleAddGuru}
-                                    disabled={saving}
-                                >
-                                    {saving ? "Menyimpan..." : "Simpan"}
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-            {/* Edit Modal */}
-            {showEditModal && (
-                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl w-full max-w-md p-6 animate-in fade-in zoom-in duration-300">
-                        <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-xl font-bold text-slate-800">Edit Data Guru</h2>
-                            <button onClick={() => setShowEditModal(false)} className="p-2 text-slate-400 hover:text-slate-600 transition-colors">
-                                ✕
-                            </button>
-                        </div>
-
-                        <div className="space-y-4">
-                            <Input
-                                label="Nama Penuh"
-                                placeholder="Ustaz/Ustazah..."
-                                value={formData.nama}
-                                onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                            />
-                            <Input
-                                label="E-mel (Tidak boleh diubah)"
-                                type="email"
-                                value={formData.email}
-                                disabled
-                                className="bg-slate-50 text-slate-500"
-                            />
-                            <Input
-                                label="No. Telefon"
-                                type="tel"
-                                placeholder="012-3456789"
-                                value={formData.telefon}
-                                onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
-                            />
-
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
-                                <select
-                                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-slate-800"
-                                    value={formData.status}
-                                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                                >
-                                    <option value="aktif">Aktif</option>
-                                    <option value="tidak aktif">Tidak Aktif</option>
-                                </select>
-                            </div>
-
-                            <div className="flex gap-3 pt-6">
-                                <Button
-                                    variant="secondary"
-                                    className="flex-1 rounded-2xl"
-                                    onClick={() => setShowEditModal(false)}
-                                    disabled={saving}
-                                >
-                                    Batal
-                                </Button>
-                                <Button
-                                    className="flex-1 rounded-2xl bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-500/20"
-                                    onClick={handleEditGuru}
-                                    disabled={saving}
-                                >
-                                    {saving ? "Mengemas kini..." : "Simpan Perubahan"}
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 }

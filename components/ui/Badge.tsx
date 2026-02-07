@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-type BadgeVariant = "success" | "warning" | "error" | "info" | "default" | "grade-a" | "grade-b" | "grade-c" | "outline";
+type BadgeVariant = "success" | "warning" | "error" | "info" | "default" | "secondary" | "grade-a" | "grade-b" | "grade-c" | "outline";
 
 interface BadgeProps {
     children: React.ReactNode;
@@ -23,6 +23,7 @@ export function Badge({
         error: "bg-red-100 text-red-700",
         info: "bg-blue-100 text-blue-700",
         default: "bg-slate-100 text-slate-700",
+        secondary: "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
         "grade-a": "badge-grade-a",
         "grade-b": "badge-grade-b",
         "grade-c": "badge-grade-c",
