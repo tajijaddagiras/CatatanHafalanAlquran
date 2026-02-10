@@ -9,11 +9,13 @@ import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminData } from "@/contexts/AdminDataContext";
+import { useSidebar } from "@/contexts/SidebarContext";
 import Link from "next/link";
 
 export default function PengurusanGuruPage() {
     const { user } = useAuth();
     const { senaraiGuru: rawGuru, senaraiKelas, senaraiPelajar, syncing } = useAdminData();
+    const { toggleSidebar } = useSidebar();
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -210,16 +212,21 @@ export default function PengurusanGuruPage() {
     return (
         <div className="min-h-screen">
             {/* Header / Breadcrumbs */}
-            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-4 md:px-8 md:py-6">
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-3 md:px-8 md:py-4">
                 <div className="flex flex-col gap-4 max-w-7xl mx-auto">
-                    <div className="lg:hidden flex items-center gap-2">
-                        <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center">
-                            <span className="material-symbols-outlined text-white text-sm">menu_book</span>
-                        </div>
-                        <span className="font-bold text-slate-800 dark:text-white">Tasmik Pro</span>
-                    </div>
                     <div className="flex flex-row items-center justify-between gap-4">
-                        <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight line-clamp-1">Pengurusan Guru</h1>
+                        <div className="flex items-center gap-4">
+                            <button
+                                onClick={toggleSidebar}
+                                className="lg:hidden p-2 -ml-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                            >
+                                <span className="material-icons-round text-2xl">menu</span>
+                            </button>
+                            <div>
+                                <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight line-clamp-1">Pengurusan Guru</h1>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Senarai guru tasmik yang berdaftar</p>
+                            </div>
+                        </div>
                         <button
                             onClick={() => setShowAddModal(true)}
                             className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 md:px-5 md:py-2.5 rounded-xl font-semibold flex items-center shadow-lg shadow-emerald-600/20 transition-all text-sm whitespace-nowrap"
@@ -366,154 +373,163 @@ export default function PengurusanGuruPage() {
                 </div>
 
                 {/* Add Modal */}
+                {/* Add Modal */}
                 {showAddModal && (
-                    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                        <div className="bg-white dark:bg-slate-900 rounded-[24px] w-full max-w-md p-8 shadow-2xl animate-in zoom-in duration-300 border border-slate-200 dark:border-slate-800">
-                            <div className="flex items-center justify-between mb-8">
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+                        <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setShowAddModal(false)}></div>
+                        <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl relative z-10 overflow-hidden animate-in zoom-in duration-200 flex flex-col max-h-[90vh]">
+                            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
                                 <div>
-                                    <h2 className="text-2xl font-extrabold text-slate-800 dark:text-white tracking-tight">Tambah Guru</h2>
+                                    <h3 className="text-xl font-bold text-slate-800 dark:text-white">Tambah Guru</h3>
                                     <p className="text-sm text-slate-500 dark:text-slate-400">Daftarkan akaun guru baru ke dalam sistem.</p>
                                 </div>
-                                <button onClick={() => setShowAddModal(false)} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors bg-slate-100 dark:bg-slate-800 rounded-xl">
-                                    <span className="material-symbols-outlined">close</span>
+                                <button className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors" onClick={() => setShowAddModal(false)}>
+                                    <span className="material-symbols-outlined text-slate-500">close</span>
                                 </button>
                             </div>
+                            <div className="overflow-y-auto p-6">
+                                <form onSubmit={handleAddGuru} className="space-y-5">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Nama Penuh</label>
+                                        <input
+                                            type="text"
+                                            placeholder="Ustaz / Ustazah..."
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            value={formData.nama}
+                                            onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">E-mel Rasmi</label>
+                                        <input
+                                            type="email"
+                                            placeholder="nama@tasmikpro.com"
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            value={formData.email}
+                                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">No. Telefon</label>
+                                        <input
+                                            type="tel"
+                                            placeholder="+6012-3456789"
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            value={formData.telefon}
+                                            onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Kata Laluan</label>
+                                        <input
+                                            type="password"
+                                            placeholder="Tetapkan kata laluan sementara..."
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            value={formData.kataSandi}
+                                            onChange={(e) => setFormData({ ...formData, kataSandi: e.target.value })}
+                                        />
+                                    </div>
 
-                            <div className="space-y-5">
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Nama Penuh</label>
-                                    <input
-                                        type="text"
-                                        placeholder="Ustaz / Ustazah..."
-                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
-                                        value={formData.nama}
-                                        onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">E-mel Rasmi</label>
-                                    <input
-                                        type="email"
-                                        placeholder="nama@tasmikpro.com"
-                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
-                                        value={formData.email}
-                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">No. Telefon</label>
-                                    <input
-                                        type="tel"
-                                        placeholder="+6012-3456789"
-                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
-                                        value={formData.telefon}
-                                        onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Kata Laluan</label>
-                                    <input
-                                        type="password"
-                                        placeholder="Tetapkan kata laluan sementara..."
-                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
-                                        value={formData.kataSandi}
-                                        onChange={(e) => setFormData({ ...formData, kataSandi: e.target.value })}
-                                    />
-                                </div>
-
-                                <div className="flex gap-4 pt-6">
-                                    <button
-                                        className="flex-1 py-3.5 px-4 rounded-xl font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
-                                        onClick={() => setShowAddModal(false)}
-                                        disabled={saving}
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        className="flex-1 py-3.5 px-4 rounded-xl font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
-                                        onClick={handleAddGuru}
-                                        disabled={saving}
-                                    >
-                                        {saving ? "Menyimpan..." : "Daftar Guru"}
-                                    </button>
-                                </div>
+                                    <div className="pt-4 flex items-center justify-end space-x-3">
+                                        <button
+                                            type="button"
+                                            className="px-6 py-2.5 rounded-xl font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                                            onClick={() => setShowAddModal(false)}
+                                            disabled={saving}
+                                        >
+                                            Batal
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-semibold shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
+                                            onClick={handleAddGuru}
+                                            disabled={saving}
+                                        >
+                                            {saving ? "Menyimpan..." : "Daftar Guru"}
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
                         </div>
                     </div>
                 )}
                 {/* Edit Modal */}
                 {showEditModal && (
-                    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                        <div className="bg-white dark:bg-slate-900 rounded-[24px] w-full max-w-md p-8 shadow-2xl animate-in zoom-in duration-300 border border-slate-200 dark:border-slate-800">
-                            <div className="flex items-center justify-between mb-8">
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+                        <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setShowEditModal(false)}></div>
+                        <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl relative z-10 overflow-hidden animate-in zoom-in duration-200 flex flex-col max-h-[90vh]">
+                            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
                                 <div>
-                                    <h2 className="text-2xl font-extrabold text-slate-800 dark:text-white tracking-tight">Kemaskini Profil</h2>
+                                    <h3 className="text-xl font-bold text-slate-800 dark:text-white">Kemaskini Profil</h3>
                                     <p className="text-sm text-slate-500 dark:text-slate-400">Ubah maklumat profil guru yang dipilih.</p>
                                 </div>
-                                <button onClick={() => setShowEditModal(false)} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors bg-slate-100 dark:bg-slate-800 rounded-xl">
-                                    <span className="material-symbols-outlined">close</span>
+                                <button className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors" onClick={() => setShowEditModal(false)}>
+                                    <span className="material-symbols-outlined text-slate-500">close</span>
                                 </button>
                             </div>
+                            <div className="overflow-y-auto p-6">
+                                <form onSubmit={handleEditGuru} className="space-y-5">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Nama Penuh</label>
+                                        <input
+                                            type="text"
+                                            placeholder="Ustaz / Ustazah..."
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            value={formData.nama}
+                                            onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">E-mel (Tidak boleh diubah)</label>
+                                        <input
+                                            type="email"
+                                            className="w-full bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm text-slate-500 cursor-not-allowed"
+                                            value={formData.email}
+                                            disabled
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">No. Telefon</label>
+                                        <input
+                                            type="tel"
+                                            placeholder="+6012-3456789"
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            value={formData.telefon}
+                                            onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
+                                        />
+                                    </div>
 
-                            <div className="space-y-5">
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Nama Penuh</label>
-                                    <input
-                                        type="text"
-                                        placeholder="Ustaz / Ustazah..."
-                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-medium text-slate-800 dark:text-white"
-                                        value={formData.nama}
-                                        onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">E-mel (Tidak boleh diubah)</label>
-                                    <input
-                                        type="email"
-                                        className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-500 font-medium cursor-not-allowed"
-                                        value={formData.email}
-                                        disabled
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">No. Telefon</label>
-                                    <input
-                                        type="tel"
-                                        placeholder="+6012-3456789"
-                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-medium text-slate-800 dark:text-white"
-                                        value={formData.telefon}
-                                        onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
-                                    />
-                                </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Status Akaun</label>
+                                        <select
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            value={formData.status}
+                                            onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                                        >
+                                            <option value="aktif">Aktif</option>
+                                            <option value="tidak aktif">Tidak Aktif</option>
+                                        </select>
+                                    </div>
 
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Status Akaun</label>
-                                    <select
-                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-medium text-slate-800 dark:text-white"
-                                        value={formData.status}
-                                        onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                                    >
-                                        <option value="aktif">Aktif</option>
-                                        <option value="tidak aktif">Tidak Aktif</option>
-                                    </select>
-                                </div>
-
-                                <div className="flex gap-4 pt-6">
-                                    <button
-                                        className="flex-1 py-3.5 px-4 rounded-xl font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
-                                        onClick={() => setShowEditModal(false)}
-                                        disabled={saving}
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        className="flex-1 py-3.5 px-4 rounded-xl font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
-                                        onClick={handleEditGuru}
-                                        disabled={saving}
-                                    >
-                                        {saving ? "Mengemaskini..." : "Simpan Perubahan"}
-                                    </button>
-                                </div>
+                                    <div className="pt-4 flex items-center justify-end space-x-3">
+                                        <button
+                                            type="button"
+                                            className="px-6 py-2.5 rounded-xl font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                                            onClick={() => setShowEditModal(false)}
+                                            disabled={saving}
+                                        >
+                                            Batal
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-semibold shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
+                                            onClick={handleEditGuru}
+                                            disabled={saving}
+                                        >
+                                            {saving ? "Mengemaskini..." : "Simpan Perubahan"}
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
                         </div>
                     </div>

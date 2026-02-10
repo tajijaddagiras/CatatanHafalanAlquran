@@ -21,18 +21,14 @@ export default function LoginPage() {
     const router = useRouter();
 
     const handleRedirect = (role: string) => {
-        switch (role) {
-            case "admin":
-                router.push("/admin");
-                break;
-            case "guru":
-                router.push("/guru");
-                break;
-            case "ibu-bapa":
-                router.push("/ibu-bapa");
-                break;
-            default:
-                router.push("/");
+        if (role === "admin") {
+            router.push("/admin");
+        } else {
+            // For now, if role is not admin, we might want to prevent login or redirect to a generic page
+            // Since Guru/Parent pages are gone, maybe just show error or redirect to home? 
+            // Ideally we should block non-admins. 
+            // But for safety let's redirect to '/' and handle there.
+            router.push("/");
         }
     };
 

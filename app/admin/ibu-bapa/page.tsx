@@ -10,9 +10,11 @@ import { getAuth, createUserWithEmailAndPassword, signOut } from "firebase/auth"
 
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminData } from "@/contexts/AdminDataContext";
+import { useSidebar } from "@/contexts/SidebarContext";
 
 export default function PengurusanIbuBapaPage() {
     const { senaraiIbuBapa, syncing } = useAdminData();
+    const { toggleSidebar } = useSidebar();
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -186,16 +188,21 @@ export default function PengurusanIbuBapaPage() {
     return (
         <div className="min-h-screen">
             {/* Header / Breadcrumbs */}
-            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-4 md:px-8 md:py-6">
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-3 md:px-8 md:py-4">
                 <div className="flex flex-col gap-4 max-w-7xl mx-auto">
-                    <div className="lg:hidden flex items-center gap-2">
-                        <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center">
-                            <span className="material-symbols-outlined text-white text-sm">menu_book</span>
-                        </div>
-                        <span className="font-bold text-slate-800 dark:text-white">Tasmik Pro</span>
-                    </div>
                     <div className="flex flex-row items-center justify-between gap-4">
-                        <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight line-clamp-1">Pengurusan Ibu Bapa</h1>
+                        <div className="flex items-center gap-4">
+                            <button
+                                onClick={toggleSidebar}
+                                className="lg:hidden p-2 -ml-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                            >
+                                <span className="material-icons-round text-2xl">menu</span>
+                            </button>
+                            <div>
+                                <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight line-clamp-1">Pengurusan Ibu Bapa</h1>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Senarai penjaga dan waris pelajar</p>
+                            </div>
+                        </div>
                         <button
                             onClick={() => setShowAddModal(true)}
                             className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 md:px-5 md:py-2.5 rounded-xl font-semibold flex items-center shadow-lg shadow-emerald-600/20 transition-all text-sm whitespace-nowrap"
@@ -333,10 +340,10 @@ export default function PengurusanIbuBapaPage() {
 
             {/* Add/Edit Modal */}
             {(showAddModal || showEditModal) && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 overflow-y-auto">
+                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
                     <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => { setShowAddModal(false); setShowEditModal(false); }}></div>
-                    <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl relative z-10 overflow-hidden animate-in zoom-in duration-200">
-                        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl relative z-10 overflow-hidden animate-in zoom-in duration-200 flex flex-col max-h-[90vh]">
+                        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
                             <h3 className="text-xl font-bold text-slate-800 dark:text-white">
                                 {showAddModal ? "Tambah Ibu Bapa Baru" : "Edit Maklumat Ibu Bapa"}
                             </h3>
@@ -344,87 +351,89 @@ export default function PengurusanIbuBapaPage() {
                                 <span className="material-symbols-outlined text-slate-500">close</span>
                             </button>
                         </div>
-                        <form onSubmit={(e) => { e.preventDefault(); showAddModal ? handleAddUser() : handleEditUser(); }} className="p-6 space-y-5">
-                            <div>
-                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Nama Penuh Penjaga</label>
-                                <input
-                                    className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                                    placeholder="Masukkan nama penuh"
-                                    type="text"
-                                    value={formData.nama}
-                                    onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">E-mel (Username Login)</label>
-                                <input
-                                    className={`w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all ${showEditModal ? 'opacity-60 cursor-not-allowed' : ''}`}
-                                    placeholder="contoh@email.com"
-                                    type="email"
-                                    value={formData.email}
-                                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                    disabled={showEditModal}
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">No. Telefon</label>
-                                <input
-                                    className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                                    placeholder="012-3456789"
-                                    type="tel"
-                                    value={formData.telefon}
-                                    onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
-                                />
-                            </div>
-
-                            {showAddModal && (
+                        <div className="overflow-y-auto p-6">
+                            <form onSubmit={(e) => { e.preventDefault(); showAddModal ? handleAddUser() : handleEditUser(); }} className="space-y-5">
                                 <div>
-                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Kata Laluan</label>
+                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Nama Penuh Penjaga</label>
                                     <input
                                         className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                                        placeholder="Min. 6 aksara"
-                                        type="password"
-                                        value={formData.kataSandi}
-                                        onChange={(e) => setFormData({ ...formData, kataSandi: e.target.value })}
+                                        placeholder="Masukkan nama penuh"
+                                        type="text"
+                                        value={formData.nama}
+                                        onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
                                         required
                                     />
                                 </div>
-                            )}
-
-                            {showEditModal && (
                                 <div>
-                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Status Akaun</label>
-                                    <select
-                                        className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                                        value={formData.status}
-                                        onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                                    >
-                                        <option value="aktif">Aktif</option>
-                                        <option value="tidak aktif">Tidak Aktif</option>
-                                    </select>
+                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">E-mel (Username Login)</label>
+                                    <input
+                                        className={`w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all ${showEditModal ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                        placeholder="contoh@email.com"
+                                        type="email"
+                                        value={formData.email}
+                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                        disabled={showEditModal}
+                                        required
+                                    />
                                 </div>
-                            )}
+                                <div>
+                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">No. Telefon</label>
+                                    <input
+                                        className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                        placeholder="012-3456789"
+                                        type="tel"
+                                        value={formData.telefon}
+                                        onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
+                                    />
+                                </div>
 
-                            <div className="px-6 py-5 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-end space-x-3 -mx-6 -mb-6 mt-6">
-                                <button
-                                    type="button"
-                                    className="px-6 py-2.5 rounded-xl font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
-                                    onClick={() => { setShowAddModal(false); setShowEditModal(false); }}
-                                    disabled={saving}
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-semibold shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
-                                    disabled={saving}
-                                >
-                                    {saving ? "Menyimpan..." : (showAddModal ? "Daftar Akaun" : "Simpan Perubahan")}
-                                </button>
-                            </div>
-                        </form>
+                                {showAddModal && (
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Kata Laluan</label>
+                                        <input
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            placeholder="Min. 6 aksara"
+                                            type="password"
+                                            value={formData.kataSandi}
+                                            onChange={(e) => setFormData({ ...formData, kataSandi: e.target.value })}
+                                            required
+                                        />
+                                    </div>
+                                )}
+
+                                {showEditModal && (
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Status Akaun</label>
+                                        <select
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            value={formData.status}
+                                            onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                                        >
+                                            <option value="aktif">Aktif</option>
+                                            <option value="tidak aktif">Tidak Aktif</option>
+                                        </select>
+                                    </div>
+                                )}
+
+                                <div className="pt-4 flex items-center justify-end space-x-3">
+                                    <button
+                                        type="button"
+                                        className="px-6 py-2.5 rounded-xl font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                                        onClick={() => { setShowAddModal(false); setShowEditModal(false); }}
+                                        disabled={saving}
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-semibold shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
+                                        disabled={saving}
+                                    >
+                                        {saving ? "Menyimpan..." : (showAddModal ? "Daftar Akaun" : "Simpan Perubahan")}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
                 </div>
             )}

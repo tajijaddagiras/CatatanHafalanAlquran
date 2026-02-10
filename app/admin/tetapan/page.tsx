@@ -5,6 +5,7 @@ import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminData } from "@/contexts/AdminDataContext";
+import { useSidebar } from "@/contexts/SidebarContext";
 import Link from "next/link";
 
 const TETAPAN_DOC_ID = "tetapan_utama";
@@ -12,6 +13,7 @@ const TETAPAN_DOC_ID = "tetapan_utama";
 export default function TetapanSistemPage() {
     const { user } = useAuth();
     const { tetapan: globalTetapan, syncing } = useAdminData();
+    const { toggleSidebar } = useSidebar();
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -26,7 +28,7 @@ export default function TetapanSistemPage() {
         noTelefon: globalTetapan?.noTelefon || "",
         notifikasiWhatsApp: globalTetapan?.notifikasiWhatsApp ?? false,
         rakamanSuaraAktif: globalTetapan?.rakamanSuaraAktif ?? false,
-        formatGred: globalTetapan?.formatGred || "abc",
+        formatGred: globalTetapan?.formatGred || "mumtaz",
         ...localChanges
     };
 
@@ -74,16 +76,21 @@ export default function TetapanSistemPage() {
                 </div>
             )}
             {/* Custom Header */}
-            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-4 md:px-8 md:py-6">
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-3 md:px-8 md:py-4">
                 <div className="flex flex-col gap-4 max-w-7xl mx-auto">
-                    <div className="lg:hidden flex items-center gap-2">
-                        <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center">
-                            <span className="material-symbols-outlined text-white text-sm">menu_book</span>
-                        </div>
-                        <span className="font-bold text-slate-800 dark:text-white">Tasmik Pro</span>
-                    </div>
                     <div className="flex flex-row items-center justify-between gap-4">
-                        <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight line-clamp-1">Tetapan Institusi</h1>
+                        <div className="flex items-center gap-4">
+                            <button
+                                onClick={toggleSidebar}
+                                className="lg:hidden p-2 -ml-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                            >
+                                <span className="material-icons-round text-2xl">menu</span>
+                            </button>
+                            <div>
+                                <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight line-clamp-1">Tetapan Institusi</h1>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Konfigurasi sistem dan aplikasi</p>
+                            </div>
+                        </div>
                         <div className="flex items-center gap-2">
                             <Link
                                 href="/admin"
@@ -170,50 +177,6 @@ export default function TetapanSistemPage() {
                             </div>
                             <div className="p-6 space-y-8">
                                 <div>
-                                    <h4 className="text-sm font-bold text-slate-800 dark:text-white uppercase tracking-wider mb-4">Komunikasi Automatik</h4>
-
-                                    {/* Notifikasi WhatsApp */}
-                                    <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-800 mb-4">
-                                        <div>
-                                            <div className="flex items-center space-x-2">
-                                                <span className="material-symbols-outlined text-green-600">chat</span>
-                                                <p className="font-medium text-slate-700 dark:text-slate-300">Notifikasi WhatsApp Automatik</p>
-                                            </div>
-                                            <p className="text-xs text-slate-500 mt-1 ml-8">Hantar laporan kehadiran dan pencapaian terus ke WhatsApp ibu bapa.</p>
-                                        </div>
-                                        <label className="inline-flex items-center cursor-pointer">
-                                            <input
-                                                type="checkbox"
-                                                className="sr-only peer"
-                                                checked={displayData.notifikasiWhatsApp}
-                                                onChange={() => toggleSetting("notifikasiWhatsApp")}
-                                            />
-                                            <div className="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-emerald-600"></div>
-                                        </label>
-                                    </div>
-
-                                    {/* Rakaman Suara */}
-                                    <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-800">
-                                        <div>
-                                            <div className="flex items-center space-x-2">
-                                                <span className="material-symbols-outlined text-blue-600">mic</span>
-                                                <p className="font-medium text-slate-700 dark:text-slate-300">Rakaman Suara Aktif</p>
-                                            </div>
-                                            <p className="text-xs text-slate-500 mt-1 ml-8">Benarkan guru merakam kesalahan tajwid semasa sesi tasmik.</p>
-                                        </div>
-                                        <label className="inline-flex items-center cursor-pointer">
-                                            <input
-                                                type="checkbox"
-                                                className="sr-only peer"
-                                                checked={displayData.rakamanSuaraAktif}
-                                                onChange={() => toggleSetting("rakamanSuaraAktif")}
-                                            />
-                                            <div className="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-emerald-600"></div>
-                                        </label>
-                                    </div>
-                                </div>
-
-                                <div className="pt-6 border-t border-slate-100 dark:border-slate-800">
                                     <h4 className="text-sm font-bold text-slate-800 dark:text-white uppercase tracking-wider mb-4">Sistem Penilaian</h4>
                                     <div>
                                         <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Format Gred Utama</label>
@@ -223,10 +186,8 @@ export default function TetapanSistemPage() {
                                                 value={displayData.formatGred}
                                                 onChange={(e) => updateField("formatGred", e.target.value)}
                                             >
-                                                <option value="abc">ABC (A, B, C)</option>
                                                 <option value="mumtaz">Jayyid Jiddan (Mumtaz, Jayyid Jiddan, Jayyid)</option>
-                                                <option value="markah">Markah Penuh (0-100)</option>
-                                                <option value="lulus">Lulus / Gagal</option>
+                                                <option value="ike">IKE (Inovatif, Kreatif, Efektif)</option>
                                             </select>
                                             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-slate-500">
                                                 <span className="material-symbols-outlined">expand_more</span>

@@ -6,10 +6,12 @@ import { collection, getDocs, query, where, addDoc, serverTimestamp, doc, update
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminData } from "@/contexts/AdminDataContext";
+import { useSidebar } from "@/contexts/SidebarContext";
 
 export default function PengurusanKelasPage() {
     const { user } = useAuth();
     const { senaraiKelas: rawKelas, senaraiGuru, senaraiPelajar, syncing } = useAdminData();
+    const { toggleSidebar } = useSidebar();
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -168,16 +170,21 @@ export default function PengurusanKelasPage() {
     return (
         <div className="min-h-screen">
             {/* Header / Breadcrumbs */}
-            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-4 md:px-8 md:py-6">
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 transition-colors duration-200 px-4 py-3 md:px-8 md:py-4">
                 <div className="flex flex-col gap-4 max-w-7xl mx-auto">
-                    <div className="lg:hidden flex items-center gap-2">
-                        <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center">
-                            <span className="material-symbols-outlined text-white text-sm">menu_book</span>
-                        </div>
-                        <span className="font-bold text-slate-800 dark:text-white">Tasmik Pro</span>
-                    </div>
                     <div className="flex flex-row items-center justify-between gap-4">
-                        <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight line-clamp-1">Pengurusan Kelas</h1>
+                        <div className="flex items-center gap-4">
+                            <button
+                                onClick={toggleSidebar}
+                                className="lg:hidden p-2 -ml-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                            >
+                                <span className="material-icons-round text-2xl">menu</span>
+                            </button>
+                            <div>
+                                <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight line-clamp-1">Pengurusan Kelas</h1>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Uruskan senarai kelas dan guru kelas</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </header>
@@ -321,10 +328,10 @@ export default function PengurusanKelasPage() {
 
                 {/* Add/Edit Modal */}
                 {(showAddModal || showEditModal) && (
-                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 overflow-y-auto">
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
                         <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => { setShowAddModal(false); setShowEditModal(false); }}></div>
-                        <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl relative z-10 overflow-hidden animate-in zoom-in duration-200">
-                            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                        <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl relative z-10 overflow-hidden animate-in zoom-in duration-200 flex flex-col max-h-[90vh]">
+                            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
                                 <h3 className="text-xl font-bold text-slate-800 dark:text-white">
                                     {showAddModal ? "Tambah Kelas Baru" : "Kemaskini Maklumat Kelas"}
                                 </h3>
@@ -332,93 +339,95 @@ export default function PengurusanKelasPage() {
                                     <span className="material-symbols-outlined text-slate-500">close</span>
                                 </button>
                             </div>
-                            <form onSubmit={showAddModal ? handleAddKelas : handleUpdateKelas} className="p-6 space-y-5">
-                                <div>
-                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Nama Kelas</label>
-                                    <input
-                                        className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                                        placeholder="Contoh: 1 Al-Farabi"
-                                        type="text"
-                                        value={formData.nama}
-                                        onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                                        required
-                                    />
-                                </div>
-                                <div className="grid grid-cols-2 gap-4">
+                            <div className="overflow-y-auto p-6">
+                                <form onSubmit={showAddModal ? handleAddKelas : handleUpdateKelas} className="space-y-5">
                                     <div>
-                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Hari</label>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Nama Kelas</label>
+                                        <input
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                            placeholder="Contoh: 1 Al-Farabi"
+                                            type="text"
+                                            value={formData.nama}
+                                            onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+                                            required
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Hari</label>
+                                            <select
+                                                className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                                value={formData.hari}
+                                                onChange={(e) => setFormData({ ...formData, hari: e.target.value })}
+                                            >
+                                                <option value="Isnin - Rabu">Isnin - Rabu</option>
+                                                <option value="Selasa - Khamis">Selasa - Khamis</option>
+                                                <option value="Hujung Minggu">Hujung Minggu</option>
+                                                <option value="Setiap Hari">Setiap Hari</option>
+                                            </select>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Mula</label>
+                                                <input
+                                                    className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                                    type="time"
+                                                    value={formData.masaMula}
+                                                    onChange={(e) => setFormData({ ...formData, masaMula: e.target.value })}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Tamat</label>
+                                                <input
+                                                    className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
+                                                    type="time"
+                                                    value={formData.masaTamat}
+                                                    onChange={(e) => setFormData({ ...formData, masaTamat: e.target.value })}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Guru Bertugas</label>
                                         <select
                                             className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                                            value={formData.hari}
-                                            onChange={(e) => setFormData({ ...formData, hari: e.target.value })}
+                                            value={formData.guruId}
+                                            onChange={(e) => {
+                                                const selectedGuru = guruOptions.find(opt => opt.value === e.target.value);
+                                                setFormData({
+                                                    ...formData,
+                                                    guruId: e.target.value,
+                                                    guruNama: selectedGuru ? selectedGuru.label : ""
+                                                });
+                                            }}
+                                            required
                                         >
-                                            <option value="Isnin - Rabu">Isnin - Rabu</option>
-                                            <option value="Selasa - Khamis">Selasa - Khamis</option>
-                                            <option value="Hujung Minggu">Hujung Minggu</option>
-                                            <option value="Setiap Hari">Setiap Hari</option>
+                                            <option value="">Pilih Guru</option>
+                                            {guruOptions.map(opt => (
+                                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                            ))}
                                         </select>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <div>
-                                            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Mula</label>
-                                            <input
-                                                className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                                                type="time"
-                                                value={formData.masaMula}
-                                                onChange={(e) => setFormData({ ...formData, masaMula: e.target.value })}
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Tamat</label>
-                                            <input
-                                                className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                                                type="time"
-                                                value={formData.masaTamat}
-                                                onChange={(e) => setFormData({ ...formData, masaTamat: e.target.value })}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Guru Bertugas</label>
-                                    <select
-                                        className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                                        value={formData.guruId}
-                                        onChange={(e) => {
-                                            const selectedGuru = guruOptions.find(opt => opt.value === e.target.value);
-                                            setFormData({
-                                                ...formData,
-                                                guruId: e.target.value,
-                                                guruNama: selectedGuru ? selectedGuru.label : ""
-                                            });
-                                        }}
-                                        required
-                                    >
-                                        <option value="">Pilih Guru</option>
-                                        {guruOptions.map(opt => (
-                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                        ))}
-                                    </select>
-                                </div>
 
-                                <div className="px-6 py-5 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-end space-x-3 -mx-6 -mb-6 mt-6">
-                                    <button
-                                        type="button"
-                                        className="px-6 py-2.5 rounded-xl font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
-                                        onClick={() => { setShowAddModal(false); setShowEditModal(false); }}
-                                        disabled={saving}
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-semibold shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
-                                        disabled={saving}
-                                    >
-                                        {saving ? "Menyimpan..." : "Simpan Maklumat"}
-                                    </button>
-                                </div>
-                            </form>
+                                    <div className="pt-4 flex items-center justify-end space-x-3">
+                                        <button
+                                            type="button"
+                                            className="px-6 py-2.5 rounded-xl font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                                            onClick={() => { setShowAddModal(false); setShowEditModal(false); }}
+                                            disabled={saving}
+                                        >
+                                            Batal
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-semibold shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
+                                            disabled={saving}
+                                        >
+                                            {saving ? "Menyimpan..." : "Simpan Maklumat"}
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
                         </div>
                     </div>
                 )}

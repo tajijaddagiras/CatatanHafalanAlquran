@@ -46,29 +46,19 @@ export function BottomNav({ items }: BottomNavProps) {
     );
 }
 
-// Navigation items for Guru
-export const guruNavItems: NavItem[] = [
-    { href: "/guru", label: "Utama", icon: "🏠" },
-    { href: "/guru/kelas", label: "Kelas", icon: "📋" },
-    { href: "/guru/tasmik", label: "Tasmik", icon: "➕" },
-    { href: "/guru/laporan", label: "Laporan", icon: "📊" },
-    { href: "/guru/profil", label: "Profil", icon: "👤" },
-];
+// Navigation items for Guru (DEPRECATED)
+// export const guruNavItems: NavItem[] = [];
 
-// Navigation items for Ibu Bapa
-export const ibuBapaNavItems: NavItem[] = [
-    { href: "/ibu-bapa", label: "Utama", icon: "🏠" },
-    { href: "/ibu-bapa/sejarah", label: "Sejarah", icon: "📜" },
-    { href: "/ibu-bapa/laporan", label: "Laporan", icon: "📊" },
-    { href: "/ibu-bapa/profil", label: "Profil", icon: "👤" },
-];
+// Navigation items for Ibu Bapa (DEPRECATED)
+// export const ibuBapaNavItems: NavItem[] = [];
 
 // Navigation items for Admin
 export const adminNavItems: NavItem[] = [
     { href: "/admin", label: "Utama", icon: "🏠" },
+    { href: "/admin/tasmik", label: "Rekod Tasmik", icon: "➕" },
     { href: "/admin/guru", label: "Guru", icon: "👨‍🏫" },
     { href: "/admin/pelajar", label: "Pelajar", icon: "👤" },
     { href: "/admin/kelas", label: "Kelas", icon: "📋" },
-    { href: "/admin/laporan", label: "Laporan", icon: "📊" },
+    { href: "/admin/laporan", label: "Statistik", icon: "📊" },
     { href: "/admin/tetapan", label: "Tetapan", icon: "⚙️" },
 ];
