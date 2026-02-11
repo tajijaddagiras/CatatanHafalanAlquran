@@ -66,20 +66,13 @@ export default function AdminDashboard() {
         return null;
     }
 
-    // 3. Wait for role to be fetched if user exists
-    if (user && !userRole) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-slate-50">
-                <div className="text-center">
-                    <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-                    <p className="text-slate-600 font-medium">Mengesahkan identiti...</p>
-                </div>
-            </div>
-        );
-    }
+    // 5. Layout remains instant, but stats will shimmy until ready
+    const LoadingShimmer = ({ className = "h-8 w-16" }: { className?: string }) => (
+        <div className={`${className} bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg`}></div>
+    );
 
-    // 4. Access Denied if role is not admin
-    if (userRole !== "admin") {
+    // 6. Access Denied if role is finally fetched and not admin
+    if (!authLoading && user && userRole && userRole !== "admin") {
         return (
             <div className="p-8 text-center min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-800">
                 <div className="text-6xl mb-4">🚫</div>
@@ -106,7 +99,7 @@ export default function AdminDashboard() {
                         </button>
                         <div>
                             <h1 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                                {(tetapan?.namaInstitusi || "PENGURUSAN TASMIK").toUpperCase()} <span className="text-xl">🏢</span>
+                                {isDataReady ? (tetapan?.namaInstitusi || "PENGURUSAN TASMIK").toUpperCase() : "MEMUAT..."} <span className="text-xl">🏢</span>
                             </h1>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 uppercase tracking-wider">Selamat Datang</p>
                         </div>
@@ -139,8 +132,10 @@ export default function AdminDashboard() {
                         </div>
                         <div>
                             <p className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest">Pengguna</p>
-                            <h3 className="text-3xl font-extrabold text-blue-900 dark:text-blue-200">{stats.totalGuru + stats.totalPelajar}</h3>
-                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Guru: {stats.totalGuru} &bull; Pelajar: {stats.totalPelajar}</p>
+                            {isDataReady ? (
+                                <h3 className="text-3xl font-extrabold text-blue-900 dark:text-blue-200">{stats.totalGuru + stats.totalPelajar}</h3>
+                            ) : <LoadingShimmer />}
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Guru: {isDataReady ? stats.totalGuru : '...'} &bull; Pelajar: {isDataReady ? stats.totalPelajar : '...'}</p>
                         </div>
                     </div>
 
@@ -150,7 +145,9 @@ export default function AdminDashboard() {
                         </div>
                         <div>
                             <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest">Kelas</p>
-                            <h3 className="text-3xl font-extrabold text-emerald-900 dark:text-emerald-200">{stats.totalKelas}</h3>
+                            {isDataReady ? (
+                                <h3 className="text-3xl font-extrabold text-emerald-900 dark:text-emerald-200">{stats.totalKelas}</h3>
+                            ) : <LoadingShimmer />}
                         </div>
                     </div>
 
@@ -160,14 +157,16 @@ export default function AdminDashboard() {
                             <div className="relative w-10 h-10 flex items-center justify-center">
                                 <svg className="w-full h-full transform -rotate-90">
                                     <circle cx="20" cy="20" r="18" stroke="currentColor" strokeWidth="4" fill="transparent" className="text-purple-100 dark:text-purple-900/30" />
-                                    <circle cx="20" cy="20" r="18" stroke="currentColor" strokeWidth="4" fill="transparent" strokeDasharray={113.1} strokeDashoffset={113.1 - (113.1 * iqra4Percentage) / 100} strokeLinecap="round" className="text-purple-600" />
+                                    <circle cx="20" cy="20" r="18" stroke="currentColor" strokeWidth="4" fill="transparent" strokeDasharray={113.1} strokeDashoffset={113.1 - (113.1 * (isDataReady ? iqra4Percentage : 0)) / 100} strokeLinecap="round" className="text-purple-600" />
                                 </svg>
-                                <span className="absolute text-[10px] font-bold">{iqra4Percentage}%</span>
+                                <span className="absolute text-[10px] font-bold">{isDataReady ? iqra4Percentage : '...'}%</span>
                             </div>
                         </div>
                         <div>
                             <p className="text-[10px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-widest">KPI Iqra' 4+</p>
-                            <h3 className="text-xl font-extrabold text-purple-900 dark:text-purple-200">{iqra4PlusPelajar} Pelajar</h3>
+                            {isDataReady ? (
+                                <h3 className="text-xl font-extrabold text-purple-900 dark:text-blue-200">{iqra4PlusPelajar} Pelajar</h3>
+                            ) : <LoadingShimmer />}
                         </div>
                     </div>
 
@@ -177,14 +176,16 @@ export default function AdminDashboard() {
                             <div className="relative w-10 h-10 flex items-center justify-center">
                                 <svg className="w-full h-full transform -rotate-90">
                                     <circle cx="20" cy="20" r="18" stroke="currentColor" strokeWidth="4" fill="transparent" className="text-rose-100 dark:text-rose-900/30" />
-                                    <circle cx="20" cy="20" r="18" stroke="currentColor" strokeWidth="4" fill="transparent" strokeDasharray={113.1} strokeDashoffset={113.1 - (113.1 * juz30Percentage) / 100} strokeLinecap="round" className="text-rose-600" />
+                                    <circle cx="20" cy="20" r="18" stroke="currentColor" strokeWidth="4" fill="transparent" strokeDasharray={113.1} strokeDashoffset={113.1 - (113.1 * (isDataReady ? juz30Percentage : 0)) / 100} strokeLinecap="round" className="text-rose-600" />
                                 </svg>
-                                <span className="absolute text-[10px] font-bold">{juz30Percentage}%</span>
+                                <span className="absolute text-[10px] font-bold">{isDataReady ? juz30Percentage : '...'}%</span>
                             </div>
                         </div>
                         <div>
                             <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-widest">KPI Juz 30</p>
-                            <h3 className="text-xl font-extrabold text-rose-900 dark:text-rose-200">{juz30Pelajar} Pelajar</h3>
+                            {isDataReady ? (
+                                <h3 className="text-xl font-extrabold text-rose-900 dark:text-blue-200">{juz30Pelajar} Pelajar</h3>
+                            ) : <LoadingShimmer />}
                         </div>
                     </div>
                 </div>

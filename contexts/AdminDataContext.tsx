@@ -32,7 +32,7 @@ const AdminDataContext = createContext<AdminDataContextType>({
 export const useAdminData = () => useContext(AdminDataContext);
 
 export const AdminDataProvider = ({ children }: { children: React.ReactNode }) => {
-    const { user, userRole, userProfile } = useAuth();
+    const { user, userRole, userProfile, loading: authLoading } = useAuth();
     const [senaraiGuru, setSenaraiGuru] = useState<any[]>([]);
     const [senaraiKelas, setSenaraiKelas] = useState<any[]>([]);
     const [senaraiPelajar, setSenaraiPelajar] = useState<any[]>([]);
@@ -43,14 +43,34 @@ export const AdminDataProvider = ({ children }: { children: React.ReactNode }) =
     const [isDataReady, setIsDataReady] = useState(false);
     const [syncing, setSyncing] = useState(true);
 
+    const resetData = () => {
+        setSenaraiGuru([]);
+        setSenaraiKelas([]);
+        setSenaraiPelajar([]);
+        setSenaraiIbuBapa([]);
+        setSenaraiTasmik([]);
+        setSenaraiKehadiran([]);
+        setTetapan({});
+        setIsDataReady(false);
+    };
+
     useEffect(() => {
+        if (authLoading) return; // Wait for Auth to finish loading profile
+
         if (!user || userRole !== "admin") {
-            setIsDataReady(false);
             setSyncing(false);
             return;
         }
 
         const instId = userProfile?.institutionId;
+
+        // CRITICAL: Prevent global query flicker during race conditions
+        // If user logged in but profile not yet injected, WAIT.
+        if (user && !userProfile) {
+            console.log("AdminDataProvider: User detected but profile not ready. Waiting to prevent global flicker...");
+            return;
+        }
+
         console.log(`AdminDataProvider: Starting real-time sync. Institution: ${instId || "LEGACY/GLOBAL"}...`);
 
         setSyncing(true);
@@ -60,9 +80,17 @@ export const AdminDataProvider = ({ children }: { children: React.ReactNode }) =
         const buildQuery = (collectionName: string, constraints: any[] = []) => {
             const baseRef = collection(db, collectionName);
             const activeConstraints = [...constraints];
+
             if (instId) {
+                // Multi-tenant mode: ALWAYS filter by institutionId
                 activeConstraints.push(where("institutionId", "==", instId));
+            } else if (user) {
+                // Potential legacy user or race condition. 
+                // We warn but allow global FOR LEGACY COMPATIBILITY.
+                // In a true SaaS, you might want to force a filter here.
+                console.warn(`AdminDataProvider: QUERYING GLOBAL for ${collectionName}. (No institutionId found)`);
             }
+
             return query(baseRef, ...activeConstraints);
         };
 
@@ -144,7 +172,7 @@ export const AdminDataProvider = ({ children }: { children: React.ReactNode }) =
             unsubAttendance();
             unsubTetapan();
         };
-    }, [user, userRole, userProfile]);
+    }, [user, userRole, userProfile, authLoading]);
 
     return (
         <AdminDataContext.Provider value={{

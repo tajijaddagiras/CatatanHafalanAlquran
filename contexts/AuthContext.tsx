@@ -41,6 +41,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, async (user) => {
+            setLoading(true); // Ensure loading is true when state changes
             if (user) {
                 setUser(user);
                 // Fetch user role and profile from Firestore

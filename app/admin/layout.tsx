@@ -34,7 +34,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {/* Main Content */}
                 <main className="flex-1 overflow-y-auto h-screen flex flex-col">
                     <div className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 transition-all duration-300">
-                        <AdminDataProvider>
+                        <AdminDataProvider key={user?.uid || 'anonymous'}>
                             {children}
                         </AdminDataProvider>
                     </div>

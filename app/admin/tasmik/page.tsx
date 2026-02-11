@@ -67,11 +67,15 @@ export default function AdminTasmikFormPage() {
     // Listen specifically to rekod_tasmik to build the table list
     useEffect(() => {
         if (!userProfile?.institutionId) {
+            setStudentsWithRecords([]);
             setIsTableLoading(false);
             return;
         }
 
+        // Reset state before fetching new data to prevent flickering from previous session
+        setStudentsWithRecords([]);
         setIsTableLoading(true);
+
         const q = query(
             collection(db, "rekod_tasmik"),
             where("institutionId", "==", userProfile.institutionId),
@@ -108,7 +112,7 @@ export default function AdminTasmikFormPage() {
         });
 
         return () => unsub();
-    }, [senaraiPelajar]);
+    }, [senaraiPelajar, userProfile?.institutionId]);
 
     // Filter students for the list view
     const studentsForList = useMemo(() => {
