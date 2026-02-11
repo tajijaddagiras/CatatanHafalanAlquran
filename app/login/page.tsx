@@ -72,16 +72,41 @@ export default function LoginPage() {
             const result = await signInWithPopup(auth, provider);
             const user = result.user;
 
-            const userDoc = await getDoc(doc(db, "users", user.uid));
+            const userRef = doc(db, "users", user.uid);
+            const userDoc = await getDoc(userRef);
+
             if (userDoc.exists()) {
                 handleRedirect(userDoc.data().role);
             } else {
-                setError("Akaun Google anda belum didaftarkan di sistem. Sila hubungi admin.");
-                triggerShake();
+                // Pendaftaran Otomatis sebagai Admin Baru (Multi-Tenant)
+                const institutionId = `inst_${user.uid}`; // Gunakan UID sebagai ID Institusi dasar
+
+                const newProfile = {
+                    uid: user.uid,
+                    nama: user.displayName || "Admin",
+                    email: user.email,
+                    role: "admin",
+                    institutionId: institutionId,
+                    status: "aktif",
+                    createdAt: serverTimestamp(),
+                    photoURL: user.photoURL
+                };
+
+                await setDoc(userRef, newProfile);
+
+                // Buat tetapan awal untuk institusi baru
+                await setDoc(doc(db, "tetapan", institutionId), {
+                    institutionId: institutionId,
+                    namaInstitusi: "PUSAT TASMIK SAYA",
+                    formatGred: "mumtaz",
+                    alamat: "",
+                    createdAt: serverTimestamp()
+                });
+
+                handleRedirect("admin");
             }
         } catch (err: any) {
-            // Tidak perlu console.error untuk menghindari Next.js error overlay
-            setError("Gagal log masuk dengan Google.");
+            setError("Gagal masuk dengan Google.");
             triggerShake();
         } finally {
             setIsLoading(false);

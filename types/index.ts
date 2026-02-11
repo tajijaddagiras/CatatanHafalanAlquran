@@ -1,6 +1,6 @@
 // TypeScript Types for Tasmik Application
 
-export type UserRole = 'guru' | 'ibu-bapa' | 'admin';
+export type UserRole = 'guru' | 'admin';
 
 export type GradeType = 'A' | 'B' | 'C';
 export type GradeLabel = 'Mumtaz' | 'Jayyid' | 'Perlu Bimbingan';
@@ -22,10 +22,6 @@ export interface Guru extends User {
     kelasIds: string[];
 }
 
-export interface IbuBapa extends User {
-    role: 'ibu-bapa';
-    anakIds: string[];
-}
 
 export interface Admin extends User {
     role: 'admin';
@@ -45,6 +41,7 @@ export interface Pelajar {
     juzukSemasa: number;
     juzukSelesai?: number; // Alias
     lastTasmik?: Date | any; // Last tasmik timestamp
+    isKhatam?: boolean;
     status?: string; // aktif / tidak-aktif
     createdAt: Date;
 }

@@ -11,10 +11,10 @@ export default function AdminDashboard() {
     const { user, userRole, loading: authLoading } = useAuth();
     const {
         senaraiGuru,
-        senaraiIbuBapa,
         senaraiKelas,
         senaraiPelajar,
         senaraiTasmik,
+        tetapan,
         isDataReady
     } = useAdminData();
     const { toggleSidebar } = useSidebar();
@@ -106,7 +106,7 @@ export default function AdminDashboard() {
                         </button>
                         <div>
                             <h1 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                                {(user?.displayName || "ADMINISTRATOR").toUpperCase()} <span className="text-xl">👋</span>
+                                {(tetapan?.namaInstitusi || "PENGURUSAN TASMIK").toUpperCase()} <span className="text-xl">🏢</span>
                             </h1>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 uppercase tracking-wider">Selamat Datang</p>
                         </div>
@@ -191,10 +191,6 @@ export default function AdminDashboard() {
 
                 {/* Quick Actions Section */}
                 <section className="space-y-4">
-                    <div className="flex items-center justify-between">
-                        <h2 className="text-xl font-bold text-slate-800 dark:text-white">Tindakan Pantas</h2>
-                        <span className="text-sm font-medium text-emerald-600 hover:underline cursor-pointer">Lihat Semua</span>
-                    </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                         <Link href="/admin/guru" className="flex items-start p-5 bg-white dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl hover:shadow-xl hover:shadow-slate-200/50 dark:hover:shadow-none transition-all group text-left">
@@ -207,15 +203,6 @@ export default function AdminDashboard() {
                             </div>
                         </Link>
 
-                        <Link href="/admin/ibu-bapa" className="flex items-start p-5 bg-white dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl hover:shadow-xl hover:shadow-slate-200/50 dark:hover:shadow-none transition-all group text-left">
-                            <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-200 mr-4">
-                                <span className="material-icons-round">family_restroom</span>
-                            </div>
-                            <div>
-                                <h4 className="font-bold text-slate-800 dark:text-white group-hover:text-emerald-600 transition-colors">Ibu Bapa</h4>
-                                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Penyelarasan maklumat penjaga & waris.</p>
-                            </div>
-                        </Link>
 
                         <Link href="/admin/kelas" className="flex items-start p-5 bg-white dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl hover:shadow-xl hover:shadow-slate-200/50 dark:hover:shadow-none transition-all group text-left">
                             <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-200 mr-4">
@@ -247,15 +234,6 @@ export default function AdminDashboard() {
                             </div>
                         </Link>
 
-                        <Link href="/admin/bantuan" className="flex items-start p-5 bg-white dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl hover:shadow-xl hover:shadow-slate-200/50 dark:hover:shadow-none transition-all group text-left border-dashed">
-                            <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-200 mr-4">
-                                <span className="material-icons-round">help_outline</span>
-                            </div>
-                            <div>
-                                <h4 className="font-bold text-slate-800 dark:text-white group-hover:text-emerald-600 transition-colors">Pusat Bantuan</h4>
-                                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Panduan penggunaan & sokongan teknikal.</p>
-                            </div>
-                        </Link>
                     </div>
                 </section>
 

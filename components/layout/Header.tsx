@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { auth } from "@/lib/firebase";
+import { useAuth } from "@/contexts/AuthContext";
 import { signOut } from "firebase/auth";
 
 interface HeaderProps {
@@ -74,6 +75,7 @@ export function PageHeader({
     showLogout = true,
 }: PageHeaderProps) {
     const router = useRouter();
+    const { userRole } = useAuth();
 
     const handleLogout = async () => {
         if (!window.confirm("Adakah anda pasti ingin log keluar?")) {
@@ -105,9 +107,9 @@ export function PageHeader({
                     </div>
 
                     <div className="flex gap-2">
-                        {showNotification && (
+                        {showNotification && userRole === 'admin' && (
                             <Link
-                                href="/ibu-bapa/notifikasi"
+                                href="/admin/notifikasi"
                                 className="relative p-2 rounded-xl bg-white/10 hover:bg-white/20 transition-colors"
                             >
                                 <span className="text-xl">🔔</span>

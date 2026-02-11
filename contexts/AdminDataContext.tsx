@@ -1,15 +1,15 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { collection, onSnapshot, query, where, orderBy } from "firebase/firestore";
+import { collection, onSnapshot, query, where, orderBy, doc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "./AuthContext";
 
 interface AdminDataContextType {
     senaraiGuru: any[];
-    senaraiIbuBapa: any[];
     senaraiKelas: any[];
     senaraiPelajar: any[];
+    senaraiIbuBapa: any[];
     senaraiTasmik: any[];
     senaraiKehadiran: any[];
     tetapan: any;
@@ -19,9 +19,9 @@ interface AdminDataContextType {
 
 const AdminDataContext = createContext<AdminDataContextType>({
     senaraiGuru: [],
-    senaraiIbuBapa: [],
     senaraiKelas: [],
     senaraiPelajar: [],
+    senaraiIbuBapa: [],
     senaraiTasmik: [],
     senaraiKehadiran: [],
     tetapan: {},
@@ -32,11 +32,11 @@ const AdminDataContext = createContext<AdminDataContextType>({
 export const useAdminData = () => useContext(AdminDataContext);
 
 export const AdminDataProvider = ({ children }: { children: React.ReactNode }) => {
-    const { user, userRole } = useAuth();
+    const { user, userRole, userProfile } = useAuth();
     const [senaraiGuru, setSenaraiGuru] = useState<any[]>([]);
-    const [senaraiIbuBapa, setSenaraiIbuBapa] = useState<any[]>([]);
     const [senaraiKelas, setSenaraiKelas] = useState<any[]>([]);
     const [senaraiPelajar, setSenaraiPelajar] = useState<any[]>([]);
+    const [senaraiIbuBapa, setSenaraiIbuBapa] = useState<any[]>([]);
     const [senaraiTasmik, setSenaraiTasmik] = useState<any[]>([]);
     const [senaraiKehadiran, setSenaraiKehadiran] = useState<any[]>([]);
     const [tetapan, setTetapan] = useState<any>({});
@@ -46,35 +46,49 @@ export const AdminDataProvider = ({ children }: { children: React.ReactNode }) =
     useEffect(() => {
         if (!user || userRole !== "admin") {
             setIsDataReady(false);
+            setSyncing(false);
             return;
         }
 
-        console.log("AdminDataProvider: Starting real-time sync...");
+        const instId = userProfile?.institutionId;
+        console.log(`AdminDataProvider: Starting real-time sync. Institution: ${instId || "LEGACY/GLOBAL"}...`);
+
         setSyncing(true);
+        setIsDataReady(false);
+
+        // Utility to build query based on institutionId
+        const buildQuery = (collectionName: string, constraints: any[] = []) => {
+            const baseRef = collection(db, collectionName);
+            const activeConstraints = [...constraints];
+            if (instId) {
+                activeConstraints.push(where("institutionId", "==", instId));
+            }
+            return query(baseRef, ...activeConstraints);
+        };
 
         // 1. Listen to Teachers
-        const qGuru = query(collection(db, "users"), where("role", "==", "guru"));
+        const qGuru = buildQuery("users", [where("role", "==", "guru")]);
         const unsubGuru = onSnapshot(qGuru, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setSenaraiGuru(data);
         });
 
         // 2. Listen to Parents
-        const qIbuBapa = query(collection(db, "users"), where("role", "==", "ibu-bapa"));
+        const qIbuBapa = buildQuery("users", [where("role", "==", "ibuBapa")]);
         const unsubIbuBapa = onSnapshot(qIbuBapa, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setSenaraiIbuBapa(data);
         });
 
         // 3. Listen to Classes
-        const qKelas = query(collection(db, "kelas"), orderBy("nama", "asc"));
+        const qKelas = buildQuery("kelas", [orderBy("nama", "asc")]);
         const unsubKelas = onSnapshot(qKelas, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setSenaraiKelas(data);
         });
 
         // 4. Listen to Students
-        const qPelajar = query(collection(db, "pelajar"), orderBy("nama", "asc"));
+        const qPelajar = buildQuery("pelajar", [orderBy("nama", "asc")]);
         const unsubPelajar = onSnapshot(qPelajar, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setSenaraiPelajar(data);
@@ -89,7 +103,7 @@ export const AdminDataProvider = ({ children }: { children: React.ReactNode }) =
         };
 
         // 5. Listen to Tasmik Records
-        const qTasmik = query(collection(db, "rekod_tasmik"), orderBy("tarikh", "desc"));
+        const qTasmik = buildQuery("rekod_tasmik", [orderBy("tarikh", "desc")]);
         const unsubTasmik = onSnapshot(qTasmik, (snapshot) => {
             const data = snapshot.docs.map(doc => {
                 const d = doc.data();
@@ -102,7 +116,7 @@ export const AdminDataProvider = ({ children }: { children: React.ReactNode }) =
         });
 
         // 6. Listen to Attendance
-        const qAttendance = collection(db, "kehadiran");
+        const qAttendance = buildQuery("kehadiran");
         const unsubAttendance = onSnapshot(qAttendance, (snapshot) => {
             const data = snapshot.docs.map(doc => {
                 const d = doc.data();
@@ -111,11 +125,14 @@ export const AdminDataProvider = ({ children }: { children: React.ReactNode }) =
             setSenaraiKehadiran(data);
         });
 
-        // 5. Listen to Settings
-        const unsubTetapan = onSnapshot(collection(db, "tetapan"), (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            const mainTetapan = data.find(d => d.id === 'tetapan_utama') || {};
-            setTetapan(mainTetapan);
+        // 7. Listen to Settings (Document specific or legacy)
+        const tetapanDocId = instId || "tetapan_utama";
+        const unsubTetapan = onSnapshot(doc(db, "tetapan", tetapanDocId), (snapshot: any) => {
+            if (snapshot.exists()) {
+                setTetapan({ id: snapshot.id, ...snapshot.data() });
+            } else {
+                setTetapan({});
+            }
         });
 
         return () => {
@@ -127,14 +144,14 @@ export const AdminDataProvider = ({ children }: { children: React.ReactNode }) =
             unsubAttendance();
             unsubTetapan();
         };
-    }, [user, userRole]);
+    }, [user, userRole, userProfile]);
 
     return (
         <AdminDataContext.Provider value={{
             senaraiGuru,
-            senaraiIbuBapa,
             senaraiKelas,
             senaraiPelajar,
+            senaraiIbuBapa,
             senaraiTasmik,
             senaraiKehadiran,
             tetapan,

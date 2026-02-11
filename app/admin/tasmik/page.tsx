@@ -12,7 +12,7 @@ import { collection, addDoc, serverTimestamp, doc, updateDoc, getDoc, query, whe
 import Link from "next/link";
 
 export default function AdminTasmikFormPage() {
-    const { user } = useAuth();
+    const { user, userProfile } = useAuth();
     const { senaraiKelas, senaraiPelajar, isDataReady, syncing, tetapan } = useAdminData();
     const { toggleSidebar } = useSidebar();
     const router = useRouter();
@@ -43,6 +43,7 @@ export default function AdminTasmikFormPage() {
     const [isLoadingHistory, setIsLoadingHistory] = useState(false);
     const [studentsWithRecords, setStudentsWithRecords] = useState<any[]>([]);
     const [isTableLoading, setIsTableLoading] = useState(true);
+    const [isKhatam, setIsKhatam] = useState(false);
 
     // Determine Grading Format
     const formatGred = tetapan?.formatGred || 'mumtaz';
@@ -65,8 +66,17 @@ export default function AdminTasmikFormPage() {
 
     // Listen specifically to rekod_tasmik to build the table list
     useEffect(() => {
+        if (!userProfile?.institutionId) {
+            setIsTableLoading(false);
+            return;
+        }
+
         setIsTableLoading(true);
-        const q = query(collection(db, "rekod_tasmik"), orderBy("tarikh", "desc"));
+        const q = query(
+            collection(db, "rekod_tasmik"),
+            where("institutionId", "==", userProfile.institutionId),
+            orderBy("tarikh", "desc")
+        );
         const unsub = onSnapshot(q, (snapshot: QuerySnapshot<DocumentData>) => {
             const uniqueStudentsMap = new Map();
 
@@ -212,12 +222,13 @@ export default function AdminTasmikFormPage() {
 
     const handleSubmit = async () => {
         // Validation based on type
-        if (!user || !selectedPelajar || !gred) return;
-        if (jenisBacaan === 'al-quran' && !ayat) return;
+        if (!user || !userProfile?.institutionId || !selectedPelajar || !gred) return;
+        if (jenisBacaan === 'al-quran' && !isKhatam && !ayat) return;
         if (jenisBacaan === 'iqra' && !iqraHalaman) return;
 
         setIsSubmitting(true);
         try {
+            const instId = userProfile.institutionId;
             const pelajar = senaraiPelajar.find(p => p.id === selectedPelajar);
             const kelas = senaraiKelas.find(k => k.id === selectedKelas);
 
@@ -228,6 +239,7 @@ export default function AdminTasmikFormPage() {
                 guruNama: user.displayName || "Admin",
                 kelasId: selectedKelas,
                 kelasNama: kelas?.nama || "",
+                institutionId: instId,
                 gred: gred,
                 gredLabel: gradeOptions.find(g => g.value === gred)?.label || "",
                 catatanGuru: nota,
@@ -240,16 +252,30 @@ export default function AdminTasmikFormPage() {
 
             // Populate specific fields
             if (jenisBacaan === 'al-quran') {
-                const surahData = SURAH_LIST.find(s => s.nombor === parseInt(surah));
-                recordData = {
-                    ...recordData,
-                    surahNombor: parseInt(surah),
-                    surahNama: surahData?.namaRumi || "",
-                    surah: surahData?.namaRumi || "",
-                    ayat: ayat,
-                    halaman: parseInt(halaman) || 0,
-                    juzuk: parseInt(juzuk),
-                };
+                if (isKhatam) {
+                    recordData = {
+                        ...recordData,
+                        surahNombor: 114,
+                        surahNama: "KHATAM AL-QURAN",
+                        surah: "KHATAM AL-QURAN",
+                        ayat: "Selesai",
+                        halaman: 0,
+                        juzuk: 30,
+                        isKhatam: true,
+                    };
+                } else {
+                    const surahData = SURAH_LIST.find(s => s.nombor === parseInt(surah));
+                    recordData = {
+                        ...recordData,
+                        surahNombor: parseInt(surah),
+                        surahNama: surahData?.namaRumi || "",
+                        surah: surahData?.namaRumi || "",
+                        ayat: ayat,
+                        halaman: parseInt(halaman) || 0,
+                        juzuk: parseInt(juzuk),
+                        isKhatam: false,
+                    };
+                }
             } else {
                 recordData = {
                     ...recordData,
@@ -273,21 +299,32 @@ export default function AdminTasmikFormPage() {
                 const dataToUpdate: any = {};
 
                 if (jenisBacaan === 'al-quran') {
-                    const currentJuzuk = parseInt(juzuk);
-                    const existingJuzuk = pelajarDoc.data().juzukSelesai || 0;
+                    if (isKhatam) {
+                        dataToUpdate.juzukSelesai = 30;
+                        dataToUpdate.juzukSemasa = 30;
+                        dataToUpdate.progresKhatam = 100;
+                        dataToUpdate.tahapSemasa = "Al-Quran";
+                        dataToUpdate.lastJuzuk = 30;
+                        dataToUpdate.lastSurah = "KHATAM AL-QURAN";
+                        dataToUpdate.lastAyat = "Selesai";
+                        dataToUpdate.isKhatam = true;
+                    } else {
+                        const currentJuzuk = parseInt(juzuk);
+                        const existingJuzuk = pelajarDoc.data().juzukSelesai || 0;
 
-                    // Update progress if current juzuk is further than before
-                    if (currentJuzuk > existingJuzuk) {
-                        dataToUpdate.juzukSelesai = currentJuzuk;
-                        dataToUpdate.juzukSemasa = currentJuzuk;
-                        dataToUpdate.progresKhatam = Math.round((currentJuzuk / 30) * 100);
+                        // Update progress if current juzuk is further than before
+                        if (currentJuzuk > existingJuzuk) {
+                            dataToUpdate.juzukSelesai = currentJuzuk;
+                            dataToUpdate.juzukSemasa = currentJuzuk;
+                            dataToUpdate.progresKhatam = Math.round((currentJuzuk / 30) * 100);
+                        }
+
+                        dataToUpdate.tahapSemasa = "Al-Quran";
+                        dataToUpdate.lastJuzuk = currentJuzuk;
+                        const surahData = SURAH_LIST.find(s => s.nombor === parseInt(surah));
+                        dataToUpdate.lastSurah = surahData?.namaRumi || "";
+                        dataToUpdate.lastAyat = ayat;
                     }
-
-                    dataToUpdate.tahapSemasa = "Al-Quran";
-                    dataToUpdate.lastJuzuk = currentJuzuk;
-                    const surahData = SURAH_LIST.find(s => s.nombor === parseInt(surah));
-                    dataToUpdate.lastSurah = surahData?.namaRumi || "";
-                    dataToUpdate.lastAyat = ayat;
                 } else {
                     // Update Iqra progress
                     const tahapBaru = `Iqra' ${iqraJilid}`;
@@ -310,12 +347,13 @@ export default function AdminTasmikFormPage() {
 
                 await addDoc(collection(db, "notifikasi"), {
                     userId: pelajar.ibuBapaId,
+                    institutionId: instId,
                     jenis: "tasmik",
                     tajuk: "Rekod Tasmik Baru (Admin)",
                     mesej: `Admin telah mengemaskini bacaan ${pelajar.nama}: ${bacaanText} dengan gred ${gred}.`,
                     dibaca: false,
                     tarikhMasa: serverTimestamp(),
-                    linkTo: "/ibu-bapa",
+                    linkTo: "/admin/pelajar",
                 });
             }
 
@@ -327,6 +365,7 @@ export default function AdminTasmikFormPage() {
             setIqraHalaman("");
             setNota("");
             setGred("");
+            setIsKhatam(false);
             setSelectedPelajar("");
             setSelectedKelas("");
             setSelectedPelajarData(null);
@@ -605,6 +644,7 @@ export default function AdminTasmikFormPage() {
                                                             value={surah}
                                                             onChange={setSurah}
                                                             placeholder="Pilih Surah"
+                                                            disabled={isKhatam}
                                                         />
                                                     </div>
                                                     <div>
@@ -614,7 +654,8 @@ export default function AdminTasmikFormPage() {
                                                             value={ayat}
                                                             onChange={(e) => setAyat(e.target.value)}
                                                             placeholder="cth: 1-10"
-                                                            className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
+                                                            disabled={isKhatam}
+                                                            className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all disabled:opacity-50 disabled:bg-slate-100 dark:disabled:bg-slate-800/50"
                                                         />
                                                     </div>
                                                     <div>
@@ -624,7 +665,8 @@ export default function AdminTasmikFormPage() {
                                                             value={halaman}
                                                             onChange={(e) => setHalaman(e.target.value)}
                                                             placeholder="cth: 1"
-                                                            className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
+                                                            disabled={isKhatam}
+                                                            className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all disabled:opacity-50 disabled:bg-slate-100 dark:disabled:bg-slate-800/50"
                                                         />
                                                     </div>
                                                     <div>
@@ -634,7 +676,20 @@ export default function AdminTasmikFormPage() {
                                                             value={juzuk}
                                                             onChange={setJuzuk}
                                                             placeholder="Pilih Juzuk"
+                                                            disabled={isKhatam}
                                                         />
+                                                    </div>
+                                                    <div className="md:col-span-2 flex items-center gap-3 p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/50 rounded-xl">
+                                                        <input
+                                                            type="checkbox"
+                                                            id="khatam-checkbox"
+                                                            checked={isKhatam}
+                                                            onChange={(e) => setIsKhatam(e.target.checked)}
+                                                            className="w-5 h-5 accent-emerald-600 rounded cursor-pointer"
+                                                        />
+                                                        <label htmlFor="khatam-checkbox" className="text-sm font-bold text-emerald-800 dark:text-emerald-400 cursor-pointer">
+                                                            Murid Ini Sudah Khatam Al-Quran
+                                                        </label>
                                                     </div>
                                                 </div>
                                             ) : (
@@ -729,10 +784,10 @@ export default function AdminTasmikFormPage() {
                                                 onClick={handleSubmit}
                                                 disabled={
                                                     !selectedPelajar ||
+                                                    (jenisBacaan === 'al-quran' && !isKhatam && (!ayat || !halaman)) ||
+                                                    (jenisBacaan === 'iqra' && !iqraHalaman) ||
                                                     !gred ||
-                                                    isSubmitting ||
-                                                    (jenisBacaan === 'al-quran' && (!ayat || !halaman)) ||
-                                                    (jenisBacaan === 'iqra' && !iqraHalaman)
+                                                    isSubmitting
                                                 }
                                                 className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/20 disabled:shadow-none transition-all flex items-center justify-center gap-2"
                                             >

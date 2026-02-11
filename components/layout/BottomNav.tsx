@@ -54,11 +54,9 @@ export function BottomNav({ items }: BottomNavProps) {
 
 // Navigation items for Admin
 export const adminNavItems: NavItem[] = [
-    { href: "/admin", label: "Utama", icon: "🏠" },
+    { href: "/admin", label: "Dashboard", icon: "🏠" },
     { href: "/admin/tasmik", label: "Rekod Tasmik", icon: "➕" },
-    { href: "/admin/guru", label: "Guru", icon: "👨‍🏫" },
-    { href: "/admin/pelajar", label: "Pelajar", icon: "👤" },
-    { href: "/admin/kelas", label: "Kelas", icon: "📋" },
+    { href: "/admin/pangkalan-data", label: "Pangkalan Data", icon: "🗄️" },
     { href: "/admin/laporan", label: "Statistik", icon: "📊" },
     { href: "/admin/tetapan", label: "Tetapan", icon: "⚙️" },
 ];

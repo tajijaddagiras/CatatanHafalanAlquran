@@ -8,10 +8,8 @@ import { useAdminData } from "@/contexts/AdminDataContext";
 import { useSidebar } from "@/contexts/SidebarContext";
 import Link from "next/link";
 
-const TETAPAN_DOC_ID = "tetapan_utama";
-
 export default function TetapanSistemPage() {
-    const { user } = useAuth();
+    const { user, userProfile } = useAuth();
     const { tetapan: globalTetapan, syncing } = useAdminData();
     const { toggleSidebar } = useSidebar();
     const [loading, setLoading] = useState(false);
@@ -34,12 +32,14 @@ export default function TetapanSistemPage() {
 
     // Simpan tetapan ke Firestore
     const handleSave = async () => {
+        if (!userProfile?.institutionId) return;
         setSaving(true);
         try {
-            const docRef = doc(db, "tetapan", TETAPAN_DOC_ID);
+            const docRef = doc(db, "tetapan", userProfile.institutionId);
             // Merge display data with existing fields
             await setDoc(docRef, {
                 ...displayData,
+                institutionId: userProfile.institutionId,
                 updatedAt: serverTimestamp(),
                 updatedBy: user?.uid || "unknown"
             }, { merge: true });

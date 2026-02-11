@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
@@ -62,10 +62,20 @@ export default function LaporanPage() {
             return d >= start && d <= end;
         });
 
-        // --- Perbaikan Kelestarian Data Khatam ---
-        const idsWithJuz30FromProfile = senaraiPelajar.filter(p => (parseInt(p.juzukSelesai) || 0) >= 30).map(p => p.id);
-        const idsWithJuz30FromRecords = senaraiTasmik.filter(t => (parseInt(t.juzuk) || 0) >= 30).map(t => t.pelajarId);
-        const khatamCount = new Set([...idsWithJuz30FromProfile, ...idsWithJuz30FromRecords]).size;
+        // --- Perbaikan Logika Khatam (Manual Checkbox) ---
+        const khatamCount = senaraiPelajar.filter(p => p.isKhatam === true).length;
+
+        // --- Perbaikan Logika Penguasaan (Iqra 4 - Al-Quran Juz 30) ---
+        const masteryCount = senaraiPelajar.filter(p => {
+            if (p.isKhatam) return false; // Bukan penguasaan jika sudah khatam
+            const tahap = p.tahapSemasa || "";
+            if (tahap === "Al-Quran") return true;
+            if (tahap.includes("Iqra'")) {
+                const jilid = parseInt(tahap.split(" ")[1]) || 0;
+                return jilid >= 4;
+            }
+            return false;
+        }).length;
 
         // --- Perbaikan Distribusi Gred ---
         const formatGred = tetapan?.formatGred || 'abc';
@@ -90,8 +100,8 @@ export default function LaporanPage() {
 
         // --- Perbaikan Index Khatam ---
         const totalPelajar = senaraiPelajar.length;
-        const khatamCountStats = khatamCount;
-        const khatamPercent = totalPelajar > 0 ? Math.round((khatamCountStats / totalPelajar) * 100) : 0;
+        const khatamPercent = totalPelajar > 0 ? Math.round((khatamCount / totalPelajar) * 100) : 0;
+        const masteryPercent = totalPelajar > 0 ? Math.round((masteryCount / totalPelajar) * 100) : 0;
 
         // --- Senarai Prestasi Individu ---
         const senaraiPrestasi = senaraiPelajar.map(p => {
@@ -193,19 +203,21 @@ export default function LaporanPage() {
         });
 
         return {
-            totalAlQuran: khatamCount,
+            khatamCount,
             totalHafalan: parseFloat(totalHafalanValue.toFixed(1)),
             kehadiran: Math.min(Math.round(avgKehadiran), 100),
             totalPelajar,
-            khatamCountStats,
             khatamPercent,
+            masteryCount,
+            masteryPercent,
             gradeStats,
             totalSessions: filteredTasmik.length,
             monthlyData,
             senaraiPrestasi,
-            rumusanBacaan
+            rumusanBacaan,
+            totalKelas: rawKelas.length
         };
-    }, [senaraiTasmik, senaraiKehadiran, senaraiPelajar, dateRange, tetapan]);
+    }, [senaraiTasmik, senaraiKehadiran, senaraiPelajar, dateRange, tetapan, rawKelas]);
 
     const senaraiKelasFiltered = useMemo(() => {
         const gData: Record<string, any> = {};
@@ -265,7 +277,7 @@ export default function LaporanPage() {
         doc.setFontSize(14);
         doc.setTextColor(15, 23, 42);
         doc.setFont("helvetica", "bold");
-        doc.text(`${stats.totalAlQuran} Pelajar`, 35, 54);
+        doc.text(`${stats.khatamCount} Pelajar`, 35, 54);
         doc.text(`${stats.totalHafalan} Halaman`, 105, 54, { align: "center" });
         doc.text(`${stats.totalSessions} Sesi`, 175, 54, { align: "center" });
         doc.text(`${stats.kehadiran}%`, 245, 54, { align: "right" });
@@ -384,41 +396,41 @@ export default function LaporanPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center space-x-4 transition-transform hover:scale-[1.02]">
                         <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 rounded-xl flex items-center justify-center">
-                            <span className="material-symbols-outlined text-2xl">verified</span>
+                            <span className="material-symbols-outlined text-2xl">groups</span>
                         </div>
                         <div>
-                            <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats.totalAlQuran}</p>
-                            <p className="text-xs text-slate-500 font-medium">Pelajar Khatam</p>
+                            <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats.totalPelajar}</p>
+                            <p className="text-xs text-slate-500 font-medium">Jumlah Murid</p>
                         </div>
                     </div>
 
                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center space-x-4 transition-transform hover:scale-[1.02]">
                         <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 text-blue-600 rounded-xl flex items-center justify-center">
-                            <span className="material-symbols-outlined text-2xl">menu_book</span>
+                            <span className="material-symbols-outlined text-2xl">meeting_room</span>
                         </div>
                         <div>
-                            <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats.totalHafalan}</p>
-                            <p className="text-xs text-slate-500 font-medium">Jumlah Halaman</p>
+                            <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats.totalKelas}</p>
+                            <p className="text-xs text-slate-500 font-medium">Jumlah Kelas</p>
                         </div>
                     </div>
 
                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center space-x-4 transition-transform hover:scale-[1.02]">
                         <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/30 text-purple-600 rounded-xl flex items-center justify-center">
-                            <span className="material-symbols-outlined text-2xl">history_edu</span>
+                            <span className="material-symbols-outlined text-2xl">auto_awesome</span>
                         </div>
                         <div>
-                            <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats.totalSessions}</p>
-                            <p className="text-xs text-slate-500 font-medium">Total Rekod</p>
+                            <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats.masteryPercent}%</p>
+                            <p className="text-xs text-slate-500 font-medium">Penguasaan (Iqra 4 - J30)</p>
                         </div>
                     </div>
 
                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center space-x-4 transition-transform hover:scale-[1.02]">
                         <div className="w-12 h-12 bg-amber-100 dark:bg-amber-900/30 text-amber-600 rounded-xl flex items-center justify-center">
-                            <span className="material-symbols-outlined text-2xl">event_available</span>
+                            <span className="material-symbols-outlined text-2xl">verified</span>
                         </div>
                         <div>
-                            <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats.kehadiran}%</p>
-                            <p className="text-xs text-slate-500 font-medium">Kehadiran</p>
+                            <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats.khatamPercent}%</p>
+                            <p className="text-xs text-slate-500 font-medium">Peratusan Khatam</p>
                         </div>
                     </div>
                 </div>
@@ -485,162 +497,85 @@ export default function LaporanPage() {
                     </div>
                 </div>
 
-                {/* Analytical Charts */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                        <div className="flex items-center justify-between mb-8">
-                            <h3 className="text-lg font-bold text-slate-800 dark:text-white">Kemajuan Bulanan</h3>
-                            <div className="flex items-center space-x-2">
-                                <span className="w-2 h-2 bg-emerald-600 rounded-full"></span>
-                                <span className="text-[10px] font-bold text-slate-500 uppercase">Tahun {new Date().getFullYear()}</span>
-                            </div>
+                {/* Rumusan Bacaan Tasmik (Matrix) */}
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden border-t-4 border-t-emerald-500 animate-in fade-in slide-in-from-bottom-4 duration-700">
+                    <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/50">
+                        <div>
+                            <h3 className="text-lg font-bold text-slate-800 dark:text-white">Rumusan Bacaan Tasmik (Laporan Analitik)</h3>
+                            <p className="text-xs text-slate-500">Statistik penguasaan mengikut tahun, tahap dan kualiti gred</p>
                         </div>
-                        <div className="h-64 flex gap-0 uppercase relative overflow-x-auto pb-4">
-                            {/* Y-Axis Labels - Sesuai dengan pembagian skala 5 segment */}
-                            <div className="flex flex-col justify-between text-[10px] font-bold text-slate-400 h-[85%] mb-6 pr-1 border-r border-slate-100 dark:border-slate-800 sticky left-0 bg-white dark:bg-slate-900 z-30">
-                                {[...Array(6)].map((_, i) => {
-                                    const maxValData = Math.max(...stats.monthlyData, 10);
-                                    const step = Math.ceil(maxValData / 5);
-                                    const chartMax = step * 5;
-                                    const label = (5 - i) * step;
-                                    return <span key={i}>{label}</span>;
-                                })}
-                            </div>
-
-                            {/* Chart Area with Grid Lines */}
-                            <div className="flex-1 h-full flex items-end justify-between relative pr-2 gap-1 uppercase min-w-[500px]">
-                                {/* Horizontal Grid Lines */}
-                                <div className="absolute inset-0 h-[85%] w-full flex flex-col justify-between pointer-events-none">
-                                    {[...Array(6)].map((_, i) => (
-                                        <div key={i} className="border-t border-slate-100 dark:border-slate-800/50 w-full"></div>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-[10px] md:text-xs border-collapse border border-slate-900 dark:border-slate-200">
+                            <thead>
+                                <tr className="bg-slate-200 dark:bg-slate-800">
+                                    <th className="px-4 py-4 font-black text-slate-900 dark:text-white uppercase tracking-wider text-left border-r border-b border-slate-900 dark:border-slate-200 sticky left-0 bg-slate-200 dark:bg-slate-800 z-20">Gred / Tahap</th>
+                                    {['IQRA 1', 'IQRA 2', 'IQRA 3', 'IQRA 4', 'IQRA 5', 'IQRA 6', 'JUZ 1-5', 'JUZ 6-10', 'JUZ 11-15', 'JUZ 16-20', 'JUZ 21-25', 'JUZ 26-30'].map(h => (
+                                        <th key={h} className="px-2 py-4 font-black text-slate-900 dark:text-white uppercase tracking-wider text-center min-w-[60px] border-r border-b border-slate-900 dark:border-slate-200 last:border-r-0">{h}</th>
                                     ))}
-                                </div>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-900 dark:divide-slate-200">
+                                {["1", "2", "3", "4", "5", "6"].map(thn => {
+                                    const data = stats.rumusanBacaan[thn];
+                                    const totalInYear = data.Keseluruhan.reduce((a: number, b: number) => a + b, 0);
+                                    if (totalInYear === 0) return null;
 
-                                {stats.monthlyData.map((val, idx) => {
-                                    const bulanNama = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogo", "Sep", "Okt", "Nov", "Dis"];
-                                    const maxValData = Math.max(...stats.monthlyData, 10);
-                                    const step = Math.ceil(maxValData / 5);
-                                    const chartMax = step * 5; // Skala maksimal yang digunakan di Axis Y
+                                    const tahunLabels: Record<string, string> = {
+                                        "1": "TAHUN SATU", "2": "TAHUN DUA", "3": "TAHUN TIGA",
+                                        "4": "TAHUN EMPAT", "5": "TAHUN LIMA", "6": "TAHUN ENAM"
+                                    };
 
                                     return (
-                                        <div key={idx} className="flex flex-col items-center flex-1 group relative h-full z-10">
-                                            <div className="bg-emerald-100 dark:bg-emerald-900/10 w-full rounded-t-lg relative h-[85%] mb-1 flex items-end">
-                                                <div
-                                                    className="bg-emerald-600 w-full rounded-t-lg transition-all duration-700 ease-out"
-                                                    style={{ height: `${(val / chartMax) * 100}%` }}
-                                                ></div>
-                                                <div className="opacity-0 group-hover:opacity-100 absolute -top-10 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] px-2 py-1 rounded transition-all duration-200 whitespace-nowrap z-20 pointer-events-none shadow-xl">
-                                                    {bulanNama[idx]}: {val} Sesi
-                                                </div>
-                                            </div>
-                                            <span className="text-[9px] mt-2 text-slate-400 font-bold uppercase">{bulanNama[idx]}</span>
-                                        </div>
+                                        <React.Fragment key={thn}>
+                                            <tr className="bg-slate-300 dark:bg-slate-700">
+                                                <td className="px-4 py-2.5 font-black text-slate-900 dark:text-white tracking-[0.2em] bg-slate-300 dark:bg-slate-700 sticky left-0 z-10 border-y border-r border-slate-900 dark:border-slate-200 min-w-[150px] whitespace-nowrap">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="w-2 h-5 bg-slate-900 dark:bg-emerald-400 rounded-full"></span>
+                                                        {tahunLabels[thn]}
+                                                    </div>
+                                                </td>
+                                                <td colSpan={13} className="bg-slate-300 dark:bg-slate-700 border-y border-slate-900 dark:border-slate-200"></td>
+                                            </tr>
+                                            {['Inovatif', 'Kreatif', 'Efektif'].map(gKey => (
+                                                <tr key={gKey} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
+                                                    <td className="px-4 py-3 font-black border-r border-b border-slate-900 dark:border-slate-200 sticky left-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800/40 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)] text-slate-800 dark:text-white uppercase">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className={cn(
+                                                                "w-2 h-2 rounded-full",
+                                                                gKey === 'Inovatif' ? "bg-emerald-500" : gKey === 'Kreatif' ? "bg-blue-500" : "bg-slate-400"
+                                                            )}></div>
+                                                            {gKey}
+                                                        </div>
+                                                    </td>
+                                                    {data[gKey].map((val: number, idx: number) => (
+                                                        <td key={idx} className={cn(
+                                                            "px-2 py-3 text-center transition-all border-r border-b border-slate-900 dark:border-slate-200 last:border-r-0",
+                                                            val > 0 ? "font-black text-slate-900 dark:text-white bg-emerald-50/30 dark:bg-emerald-900/10" : "text-slate-300 dark:text-slate-700 font-light"
+                                                        )}>
+                                                            {val === 0 ? "-" : val}
+                                                        </td>
+                                                    ))}
+                                                </tr>
+                                            ))}
+                                            <tr className="bg-slate-100 dark:bg-slate-800 border-b-4 border-slate-900 dark:border-slate-200">
+                                                <td className="px-4 py-3 font-black text-red-700 dark:text-red-400 border-r border-b border-slate-900 dark:border-slate-200 sticky left-0 bg-slate-100 dark:bg-slate-800 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]">
+                                                    JUMLAH
+                                                </td>
+                                                {data.Keseluruhan.map((val: number, idx: number) => (
+                                                    <td key={idx} className={cn(
+                                                        "px-2 py-3 text-center font-black border-r border-b border-slate-900 dark:border-slate-200 last:border-r-0",
+                                                        val > 0 ? "text-red-700 dark:text-red-400 bg-red-50/50 dark:bg-red-900/20" : "text-slate-300 dark:text-slate-700"
+                                                    )}>
+                                                        {val === 0 ? "-" : val}
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        </React.Fragment>
                                     );
                                 })}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                        <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-8">Distribusi Kualitas Bacaan</h3>
-                        <div className="flex flex-col items-center justify-center h-auto gap-6 py-4">
-                            <div className="relative w-48 h-48">
-                                <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                                    {/* Donut Chart Background */}
-                                    <circle className="text-slate-200 dark:text-slate-700" cx="50" cy="50" fill="transparent" r="40" stroke="currentColor" strokeWidth="12" />
-
-                                    {/* Donut Chart Segments */}
-                                    {/* Bimbingan (Slate) */}
-                                    <circle
-                                        className="text-slate-400 dark:text-slate-500" cx="50" cy="50" fill="transparent" r="40" stroke="currentColor"
-                                        strokeWidth="12" strokeDasharray="251.2"
-                                        strokeDashoffset="0"
-                                    />
-                                    {/* Jayyid + Mumtaz (Amber) - or Secondary + Primary */}
-                                    <circle
-                                        className={stats.gradeStats.secondary.color} cx="50" cy="50" fill="transparent" r="40" stroke="currentColor"
-                                        strokeWidth="12" strokeDasharray="251.2"
-                                        strokeDashoffset={251.2 - (251.2 * ((stats.gradeStats.primary.count + stats.gradeStats.secondary.count) / (stats.totalSessions || 1)))}
-                                        style={{ transition: 'stroke-dashoffset 1s ease-out' }}
-                                    />
-                                    {/* Mumtaz (Emerald) - or Primary */}
-                                    <circle
-                                        className={stats.gradeStats.primary.color} cx="50" cy="50" fill="transparent" r="40" stroke="currentColor"
-                                        strokeWidth="12" strokeDasharray="251.2"
-                                        strokeDashoffset={251.2 - (251.2 * (stats.gradeStats.primary.count / (stats.totalSessions || 1)))}
-                                        style={{ transition: 'stroke-dashoffset 1s ease-out' }}
-                                    />
-                                </svg>
-                                {/* Removed center text as requested */}
-                            </div>
-                            <div className="flex flex-wrap items-center justify-center gap-4 w-full px-2">
-                                <div className="flex items-center group bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                                    <div className={`w-3 h-3 ${stats.gradeStats.primary.bg} rounded-full mr-2 group-hover:scale-125 transition-transform`}></div>
-                                    <div className="flex items-baseline gap-1.5">
-                                        <p className="text-xs font-bold text-slate-700 dark:text-slate-300">{stats.gradeStats.primary.label}</p>
-                                        <p className="text-[10px] text-slate-500 font-medium">({Math.round((stats.gradeStats.primary.count / (stats.totalSessions || 1)) * 100)}%)</p>
-                                    </div>
-                                </div>
-                                {stats.gradeStats.secondary.label && (
-                                    <div className="flex items-center group bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                                        <div className={`w-3 h-3 ${stats.gradeStats.secondary.bg} rounded-full mr-2 group-hover:scale-125 transition-transform`}></div>
-                                        <div className="flex items-baseline gap-1.5">
-                                            <p className="text-xs font-bold text-slate-700 dark:text-slate-300">{stats.gradeStats.secondary.label}</p>
-                                            <p className="text-[10px] text-slate-500 font-medium">({Math.round((stats.gradeStats.secondary.count / (stats.totalSessions || 1)) * 100)}%)</p>
-                                        </div>
-                                    </div>
-                                )}
-                                <div className="flex items-center group bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                                    <div className={`w-3 h-3 ${stats.gradeStats.tertiary.bg} rounded-full mr-2 group-hover:scale-125 transition-transform`}></div>
-                                    <div className="flex items-baseline gap-1.5">
-                                        <p className="text-xs font-bold text-slate-700 dark:text-slate-300">{stats.gradeStats.tertiary.label}</p>
-                                        <p className="text-[10px] text-slate-500 font-medium">({Math.round((stats.gradeStats.tertiary.count / (stats.totalSessions || 1)) * 100)}%)</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Index Khatam Chart */}
-                    <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
-                        <div className="flex items-center justify-between mb-8">
-                            <h3 className="text-lg font-bold text-slate-800 dark:text-white">Index Khatam</h3>
-                            <div className="flex items-center space-x-2">
-                                <span className="w-2 h-2 bg-blue-600 rounded-full"></span>
-                                <span className="text-[10px] font-bold text-slate-500 uppercase">Peratusan Global</span>
-                            </div>
-                        </div>
-
-                        <div className="flex-1 flex flex-col items-center justify-center">
-                            <div className="relative w-40 h-40 mb-6 transition-transform hover:scale-110 duration-500">
-                                <svg className="w-full h-full transform -rotate-90 group" viewBox="0 0 100 100">
-                                    <circle className="text-slate-100 dark:text-slate-800" cx="50" cy="50" fill="transparent" r="40" stroke="currentColor" strokeWidth="14" />
-                                    <circle
-                                        className="text-blue-500 transition-all duration-1000 ease-out"
-                                        cx="50" cy="50" fill="transparent" r="40" stroke="currentColor"
-                                        strokeWidth="14"
-                                        strokeDasharray="251.2"
-                                        strokeDashoffset={251.2 - (251.2 * stats.khatamPercent) / 100}
-                                        strokeLinecap="round"
-                                    />
-                                </svg>
-                                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                    <span className="text-3xl font-black text-slate-800 dark:text-white leading-none">{stats.khatamPercent}%</span>
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Khatam</span>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4 w-full px-2">
-                                <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800 text-center">
-                                    <p className="text-lg font-black text-emerald-600">{stats.khatamCountStats}</p>
-                                    <p className="text-[10px] font-bold text-slate-500 uppercase">Sudah</p>
-                                </div>
-                                <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800 text-center">
-                                    <p className="text-lg font-black text-slate-400">{stats.totalPelajar - stats.khatamCountStats}</p>
-                                    <p className="text-[10px] font-bold text-slate-500 uppercase">Belum</p>
-                                </div>
-                            </div>
-                        </div>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 

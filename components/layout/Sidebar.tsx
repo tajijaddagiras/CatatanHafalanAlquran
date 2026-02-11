@@ -54,9 +54,7 @@ export function Sidebar() {
                         const isActive = pathname === item.href;
                         const iconMap: Record<string, string> = {
                             "/admin": "dashboard",
-                            "/admin/guru": "school",
-                            "/admin/pelajar": "group",
-                            "/admin/kelas": "class",
+                            "/admin/pangkalan-data": "storage",
                             "/admin/tasmik": "menu_book",
                             "/admin/laporan": "poll",
                             "/admin/tetapan": "settings"
