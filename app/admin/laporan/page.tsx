@@ -156,17 +156,21 @@ export default function LaporanPage() {
             }
         });
 
-        // --- Rumusan Bacaan Tasmik (Tahun vs Gred vs Tahap) ---
+        // --- Rumusan Bacaan Tasmik (Tahun vs Kelas vs Tahap) ---
         const rumusanBacaan: Record<string, any> = {};
         const tahunList = ["1", "2", "3", "4", "5", "6"];
 
         tahunList.forEach(thn => {
             rumusanBacaan[thn] = {
-                'Inovatif': Array(12).fill(0), // 6 Iqra + 6 Juz Blocks
-                'Kreatif': Array(12).fill(0),
-                'Efektif': Array(12).fill(0),
                 'Keseluruhan': Array(12).fill(0)
             };
+            // Pre-populate with classes belonging to this year
+            rawKelas.forEach(k => {
+                const classYear = k.tahun || k.nama?.split(" ")[0] || ""; // Handle year detection from name if missing
+                if (classYear === thn || (thn === "1" && k.nama?.toLowerCase().includes("satu"))) {
+                    rumusanBacaan[thn][k.nama] = Array(12).fill(0);
+                }
+            });
         });
 
         senaraiPelajar.forEach(p => {
@@ -174,11 +178,12 @@ export default function LaporanPage() {
             if (!rumusanBacaan[tahun]) return;
 
             const latest = senaraiTasmik.find(t => t.pelajarId === p.id);
-            const gred = (latest?.gred || p.lastGred || "C").toUpperCase();
+            const className = p.kelas || "";
 
-            let gKey = 'Efektif';
-            if (gred === 'A') gKey = 'Inovatif';
-            else if (gred === 'B') gKey = 'Kreatif';
+            // Ensure class exists in the matrix for this year
+            if (className && !rumusanBacaan[tahun][className]) {
+                rumusanBacaan[tahun][className] = Array(12).fill(0);
+            }
 
             let colIdx = -1;
             const isIqra = !latest ? (p.tahapSemasa?.startsWith("Iqra") || true) : (latest.jenisBacaan === "iqra");
@@ -197,7 +202,9 @@ export default function LaporanPage() {
             }
 
             if (colIdx !== -1) {
-                rumusanBacaan[tahun][gKey][colIdx]++;
+                if (className) {
+                    rumusanBacaan[tahun][className][colIdx]++;
+                }
                 rumusanBacaan[tahun]['Keseluruhan'][colIdx]++;
             }
         });
@@ -306,11 +313,12 @@ export default function LaporanPage() {
             // Section Header (Year Name)
             tableBody.push([{ content: tahunLabels[thn], colSpan: 13, styles: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: [15, 23, 42] } }]);
 
-            // Grades Rows
-            ['Inovatif', 'Kreatif', 'Efektif'].forEach(gKey => {
+            // Class Rows
+            const classNames = Object.keys(data).filter(k => k !== 'Keseluruhan').sort();
+            classNames.forEach(className => {
                 tableBody.push([
-                    { content: gKey, styles: { textColor: gKey === 'Inovatif' ? [16, 185, 129] : (gKey === 'Kreatif' ? [59, 130, 246] : [100, 116, 139]), fontStyle: 'bold' } },
-                    ...data[gKey].map(formatValue)
+                    { content: className, styles: { textColor: [59, 130, 246], fontStyle: 'bold' } },
+                    ...data[className].map(formatValue)
                 ]);
             });
 
@@ -509,7 +517,7 @@ export default function LaporanPage() {
                         <table className="w-full text-[10px] md:text-xs border-collapse border border-slate-900 dark:border-slate-200">
                             <thead>
                                 <tr className="bg-slate-200 dark:bg-slate-800">
-                                    <th className="px-4 py-4 font-black text-slate-900 dark:text-white uppercase tracking-wider text-left border-r border-b border-slate-900 dark:border-slate-200 sticky left-0 bg-slate-200 dark:bg-slate-800 z-20">Gred / Tahap</th>
+                                    <th className="px-4 py-4 font-black text-slate-900 dark:text-white uppercase tracking-wider text-left border-r border-b border-slate-900 dark:border-slate-200 sticky left-0 bg-slate-200 dark:bg-slate-800 z-20">Kelas / Tahap</th>
                                     {['IQRA 1', 'IQRA 2', 'IQRA 3', 'IQRA 4', 'IQRA 5', 'IQRA 6', 'JUZ 1-5', 'JUZ 6-10', 'JUZ 11-15', 'JUZ 16-20', 'JUZ 21-25', 'JUZ 26-30'].map(h => (
                                         <th key={h} className="px-2 py-4 font-black text-slate-900 dark:text-white uppercase tracking-wider text-center min-w-[60px] border-r border-b border-slate-900 dark:border-slate-200 last:border-r-0">{h}</th>
                                     ))}
@@ -518,8 +526,9 @@ export default function LaporanPage() {
                             <tbody className="divide-y divide-slate-900 dark:divide-slate-200">
                                 {["1", "2", "3", "4", "5", "6"].map(thn => {
                                     const data = stats.rumusanBacaan[thn];
+                                    const classNames = Object.keys(data).filter(k => k !== 'Keseluruhan').sort();
                                     const totalInYear = data.Keseluruhan.reduce((a: number, b: number) => a + b, 0);
-                                    if (totalInYear === 0) return null;
+                                    if (totalInYear === 0 && classNames.length === 0) return null;
 
                                     const tahunLabels: Record<string, string> = {
                                         "1": "TAHUN SATU", "2": "TAHUN DUA", "3": "TAHUN TIGA",
@@ -537,18 +546,15 @@ export default function LaporanPage() {
                                                 </td>
                                                 <td colSpan={13} className="bg-slate-300 dark:bg-slate-700 border-y border-slate-900 dark:border-slate-200"></td>
                                             </tr>
-                                            {['Inovatif', 'Kreatif', 'Efektif'].map(gKey => (
-                                                <tr key={gKey} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
+                                            {classNames.map(className => (
+                                                <tr key={className} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
                                                     <td className="px-4 py-3 font-black border-r border-b border-slate-900 dark:border-slate-200 sticky left-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800/40 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)] text-slate-800 dark:text-white uppercase">
                                                         <div className="flex items-center gap-2">
-                                                            <div className={cn(
-                                                                "w-2 h-2 rounded-full",
-                                                                gKey === 'Inovatif' ? "bg-emerald-500" : gKey === 'Kreatif' ? "bg-blue-500" : "bg-slate-400"
-                                                            )}></div>
-                                                            {gKey}
+                                                            <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                                                            {className}
                                                         </div>
                                                     </td>
-                                                    {data[gKey].map((val: number, idx: number) => (
+                                                    {data[className].map((val: number, idx: number) => (
                                                         <td key={idx} className={cn(
                                                             "px-2 py-3 text-center transition-all border-r border-b border-slate-900 dark:border-slate-200 last:border-r-0",
                                                             val > 0 ? "font-black text-slate-900 dark:text-white bg-emerald-50/30 dark:bg-emerald-900/10" : "text-slate-300 dark:text-slate-700 font-light"
